@@ -7,10 +7,10 @@
     身份参数优先取显式传值，其次取环境变量；缺失时保留清单占位身份。
 
 .EXAMPLE
-    pwsh tools/Pack-Msix.ps1
+    powershell -NoProfile -ExecutionPolicy Bypass -File tools\Pack-Msix.ps1
 
 .EXAMPLE
-    pwsh tools/Pack-Msix.ps1 -IdentityName 12345Publisher.EyeGuard -Publisher "CN=1A2B..." -PublisherDisplayName ochive -Version 1.0.0
+    powershell -NoProfile -ExecutionPolicy Bypass -File tools\Pack-Msix.ps1 -IdentityName 12345Publisher.EyeGuard -Publisher "CN=1A2B..." -PublisherDisplayName ochive -Version 1.0.0
 #>
 [CmdletBinding()]
 param(

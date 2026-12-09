@@ -16,7 +16,7 @@
 - 构建/验证：`dotnet build EyeGuard/EyeGuard.csproj`（需要 .NET 10 SDK；`global.json` 会阻止旧 SDK）
 - 运行：`dotnet run --project EyeGuard/EyeGuard.csproj`。程序启动后立即隐藏、只驻留托盘，看不到窗口是正常现象，从托盘图标打开。
 - 无测试 / lint / 格式化脚本，`dotnet test` 无事可做。
-- 发布：绿色版 `dotnet publish EyeGuard/EyeGuard.csproj -c Release -p:PublishProfile=PortableSelfContained`（自包含、文件夹发布）；MSIX 用 `pwsh tools/Pack-Msix.ps1`。详见 `打包.md` 与 `EyeGuard/docs/打包分发方案.md`。
+- 发布：绿色版 `dotnet publish EyeGuard/EyeGuard.csproj -c Release -p:PublishProfile=PortableSelfContained`（自包含、文件夹发布）；MSIX 用 `powershell -NoProfile -ExecutionPolicy Bypass -File tools\Pack-Msix.ps1`。详见 `打包.md` 与 `EyeGuard/docs/打包分发方案.md`。
 
 ## 易踩的坑
 

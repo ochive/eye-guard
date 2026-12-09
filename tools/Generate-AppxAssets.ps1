@@ -8,7 +8,7 @@
     依赖 .NET 的 System.Drawing，需要在 Windows 上运行。
 
 .EXAMPLE
-    pwsh tools/Generate-AppxAssets.ps1
+    powershell -NoProfile -ExecutionPolicy Bypass -File tools\Generate-AppxAssets.ps1
 #>
 [CmdletBinding()]
 param(
