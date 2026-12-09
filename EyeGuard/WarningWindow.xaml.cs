@@ -6,11 +6,11 @@ namespace EyeGuard
 {
     public partial class WarningWindow : Window
     {
-        private DispatcherTimer _countdownTimer;
+        private DispatcherTimer _countdownTimer = null!;
         private int _remainingSeconds;
         
-        public event EventHandler ImmediateRestRequested;
-        public event EventHandler<int> DelayRestRequested;
+        public event EventHandler? ImmediateRestRequested;
+        public event EventHandler<int>? DelayRestRequested;
         
         public WarningWindow()
         {
@@ -32,7 +32,7 @@ namespace EyeGuard
             _countdownTimer.Tick += OnCountdownTick;
         }
         
-        private void OnCountdownTick(object sender, EventArgs e)
+        private void OnCountdownTick(object? sender, EventArgs e)
         {
             if (_remainingSeconds > 0)
             {

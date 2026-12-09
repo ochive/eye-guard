@@ -11,9 +11,9 @@ namespace EyeGuard.Core
         private const int INTERVAL_SECONDS = AppSettings.IntervalMinutes * 60;
         private const int WARNING_SECONDS = AppSettings.WarningMinutes * 60;
         
-        public event EventHandler TimerElapsed;
-        public event EventHandler TimeUpdated;
-        public event EventHandler TimeWarning;
+        public event EventHandler? TimerElapsed;
+        public event EventHandler? TimeUpdated;
+        public event EventHandler? TimeWarning;
         
         public bool IsRunning { get; private set; }
         public bool IsInWarningPeriod { get; private set; }
@@ -61,7 +61,7 @@ namespace EyeGuard.Core
             TimeUpdated?.Invoke(this, EventArgs.Empty);
         }
         
-        private void OnTimerElapsed(object sender, ElapsedEventArgs e)
+        private void OnTimerElapsed(object? sender, ElapsedEventArgs e)
         {
             if (_remainingSeconds > 0)
             {

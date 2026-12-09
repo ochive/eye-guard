@@ -14,7 +14,7 @@ namespace EyeGuard.Core
         private DispatcherTimer _blackoutTimer;
         private int _remainingSeconds;
         
-        public event EventHandler BlackoutEnded;
+        public event EventHandler? BlackoutEnded;
         
         public bool IsBlackoutActive { get; private set; }
         public int RemainingSeconds => _remainingSeconds;
@@ -94,7 +94,7 @@ namespace EyeGuard.Core
             return window;
         }
         
-        private void OnBlackoutTimerTick(object sender, EventArgs e)
+        private void OnBlackoutTimerTick(object? sender, EventArgs e)
         {
             _remainingSeconds--;
             

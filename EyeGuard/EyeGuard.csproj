@@ -2,20 +2,32 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
     <RootNamespace>EyeGuard</RootNamespace>
     <Nullable>enable</Nullable>
-	<!--自动为常用命名空间添加全局using-->
-	<ImplicitUsings>enable</ImplicitUsings>
+    <!--自动为常用命名空间添加全局using-->
+    <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
-	<!--这个项目同时支持WPF和Windows Forms.可能用于显示系统托盘图标（NotifyIcon）等WinForms特有功能-->
-	<UseWindowsForms>true</UseWindowsForms>
-	<AssemblyName>眼睛卫士</AssemblyName>
-	<ApplicationIcon>assets\favicon.ico</ApplicationIcon>
+    <!--这个项目同时支持WPF和Windows Forms.可能用于显示系统托盘图标（NotifyIcon）等WinForms特有功能-->
+    <UseWindowsForms>true</UseWindowsForms>
+    <AssemblyName>EyeGuard</AssemblyName>
+    <ApplicationIcon>assets\favicon.ico</ApplicationIcon>
+    <PublishTrimmed>false</PublishTrimmed>
   </PropertyGroup>
 
   <ItemGroup>
     <Content Include="assets\favicon.ico" />
   </ItemGroup>
+
+  <ItemGroup>
+    <DeployFile Include="deploy\**" />
+  </ItemGroup>
+
+  <Target Name="CopyDeployFilesToPublish" AfterTargets="Publish" Condition="'$(CopyDeployFilesToPublish)' != 'false'">
+    <Copy SourceFiles="@(DeployFile)" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" />
+    <!-- createdump.exe 是运行时诊断工具，绿色版目录里只需保留 EyeGuard.exe 作为入口 -->
+    <Delete Files="$(PublishDir)createdump.exe" />
+  </Target>
 
 </Project>

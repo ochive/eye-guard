@@ -14,7 +14,7 @@ namespace EyeGuard
             TemporaryExit1Hour
         }
         
-        public event EventHandler<ExitOption> ExitConfirmed;
+        public event EventHandler<ExitOption>? ExitConfirmed;
         
         public ExitConfirmationWindow()
         {

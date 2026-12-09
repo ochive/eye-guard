@@ -11,6 +11,7 @@ using System.Windows.Navigation;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using EyeGuard.Core;
+using EyeGuard.Core.AutoStart;
 using EyeGuard.UI;
 
 namespace EyeGuard
@@ -20,9 +21,10 @@ namespace EyeGuard
     /// </summary>
     public partial class MainWindow : Window
     {
-        private TimerManager _timerManager;
-        private ScreenController _screenController;
-        private TrayIcon _trayIcon;
+        private TimerManager _timerManager = null!;
+        private ScreenController _screenController = null!;
+        private TrayIcon _trayIcon = null!;
+        private IAutoStartProvider _autoStartProvider = null!;
         
         public MainWindow()
         {
@@ -30,6 +32,7 @@ namespace EyeGuard
             InitializeComponents();
             InitializeEventHandlers();
             AutoStartTimer();
+            InitializeAutoStart();
             
             // 默认隐藏主窗口，仅在托盘运行
             this.Visibility = Visibility.Hidden;
@@ -41,6 +44,7 @@ namespace EyeGuard
             _timerManager = new TimerManager();
             _screenController = new ScreenController();
             _trayIcon = new TrayIcon();
+            _autoStartProvider = AutoStartProviderFactory.Create();
         }
         
         private void InitializeEventHandlers()
@@ -86,6 +90,7 @@ namespace EyeGuard
             // 托盘图标事件
             _trayIcon.ShowMainWindow += (sender, e) => ShowWindow();
             _trayIcon.ExitApplication += (sender, e) => ShowExitConfirmationWindow();
+            _trayIcon.AutoStartToggleRequested += async (sender, enabled) => await ToggleAutoStartAsync(enabled);
             _trayIcon.PauseTimer += (sender, e) =>
             {
                 _timerManager.AddTime(1); // 推迟1分钟
@@ -103,7 +108,41 @@ namespace EyeGuard
         private void AutoStartTimer()
         {
             _timerManager.Start();
-            ShowMessage("护眼软件已启动，开始计时");
+        }
+
+        private async void InitializeAutoStart()
+        {
+            try
+            {
+                await _autoStartProvider.RefreshAsync();
+                _trayIcon.SetAutoStartState(_autoStartProvider.IsEnabled);
+            }
+            catch
+            {
+                _trayIcon.SetAutoStartState(false);
+            }
+        }
+
+        private async Task ToggleAutoStartAsync(bool enabled)
+        {
+            var result = await _autoStartProvider.SetEnabledAsync(enabled);
+
+            if (result == AutoStartResult.Success)
+            {
+                _trayIcon.SetAutoStartState(_autoStartProvider.IsEnabled);
+                ShowMessage(enabled ? "已设置为开机启动" : "已取消开机启动");
+                return;
+            }
+
+            // 失败时回滚勾选状态，避免界面与真实状态不一致。
+            _trayIcon.SetAutoStartState(!enabled);
+            ShowMessage(result switch
+            {
+                AutoStartResult.DisabledByUser => "系统已禁用本程序的开机启动，请在“任务管理器 → 启动应用”中手动启用。",
+                AutoStartResult.DisabledByPolicy => "系统策略禁止修改开机启动。",
+                AutoStartResult.NotSupported => "当前运行方式不支持开机启动设置。",
+                _ => "设置开机启动失败，请检查系统权限或安全软件拦截。"
+            });
         }
         
         private void UpdateUI()
@@ -121,7 +160,7 @@ namespace EyeGuard
         
         private void ShowMessage(string message)
         {
-            System.Windows.MessageBox.Show(message, "护眼软件", MessageBoxButton.OK, MessageBoxImage.Information);
+            System.Windows.MessageBox.Show(message, AppSettings.ProductName, MessageBoxButton.OK, MessageBoxImage.Information);
         }
         
         private void ShowWarningWindow()
@@ -175,56 +214,56 @@ namespace EyeGuard
                 case ExitConfirmationWindow.ExitOption.TemporaryExit10Minutes:
                     // 暂时关闭10分钟
                     _timerManager.Pause();
-                    ShowMessage("眼睛护士已暂时关闭，10分钟后将自动恢复");
+                    ShowMessage($"{AppSettings.ProductName}已暂时关闭，10分钟后将自动恢复");
                     // 10分钟后自动恢复
                     System.Threading.Tasks.Task.Delay(TimeSpan.FromMinutes(10)).ContinueWith(t =>
                     {
                         Dispatcher.Invoke(() =>
                         {
                             _timerManager.Start();
-                            ShowMessage("眼睛护士已自动恢复运行");
+                            ShowMessage($"{AppSettings.ProductName}已自动恢复运行");
                         });
                     });
                     break;
                 case ExitConfirmationWindow.ExitOption.TemporaryExit15Minutes:
                     // 暂时关闭15分钟
                     _timerManager.Pause();
-                    ShowMessage("眼睛护士已暂时关闭，15分钟后将自动恢复");
+                    ShowMessage($"{AppSettings.ProductName}已暂时关闭，15分钟后将自动恢复");
                     // 15分钟后自动恢复
                     System.Threading.Tasks.Task.Delay(TimeSpan.FromMinutes(15)).ContinueWith(t =>
                     {
                         Dispatcher.Invoke(() =>
                         {
                             _timerManager.Start();
-                            ShowMessage("眼睛护士已自动恢复运行");
+                            ShowMessage($"{AppSettings.ProductName}已自动恢复运行");
                         });
                     });
                     break;
                 case ExitConfirmationWindow.ExitOption.TemporaryExit20Minutes:
                     // 暂时关闭20分钟
                     _timerManager.Pause();
-                    ShowMessage("眼睛护士已暂时关闭，20分钟后将自动恢复");
+                    ShowMessage($"{AppSettings.ProductName}已暂时关闭，20分钟后将自动恢复");
                     // 20分钟后自动恢复
                     System.Threading.Tasks.Task.Delay(TimeSpan.FromMinutes(20)).ContinueWith(t =>
                     {
                         Dispatcher.Invoke(() =>
                         {
                             _timerManager.Start();
-                            ShowMessage("眼睛护士已自动恢复运行");
+                            ShowMessage($"{AppSettings.ProductName}已自动恢复运行");
                         });
                     });
                     break;
                 case ExitConfirmationWindow.ExitOption.TemporaryExit1Hour:
                     // 暂时关闭1小时
                     _timerManager.Pause();
-                    ShowMessage("眼睛护士已暂时关闭，1小时后将自动恢复");
+                    ShowMessage($"{AppSettings.ProductName}已暂时关闭，1小时后将自动恢复");
                     // 1小时后自动恢复
                     System.Threading.Tasks.Task.Delay(TimeSpan.FromHours(1)).ContinueWith(t =>
                     {
                         Dispatcher.Invoke(() =>
                         {
                             _timerManager.Start();
-                            ShowMessage("眼睛护士已自动恢复运行");
+                            ShowMessage($"{AppSettings.ProductName}已自动恢复运行");
                         });
                     });
                     break;
