@@ -4,12 +4,18 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
-        Title="温馨提示!"
-        Width="450"
-        Height="200"
-        WindowStartupLocation="CenterScreen"
+        Title="温馨提示"
+        Width="470"
+        Height="220"
+        WindowStyle="None"
         ResizeMode="NoResize"
-        Topmost="True">
+        AllowsTransparency="False"
+        ShowInTaskbar="False"
+        Topmost="True"
+        WindowStartupLocation="CenterScreen"
+        Background="White"
+        BorderBrush="#0066CC"
+        BorderThickness="1">
     <Window.Resources>
         <Style TargetType="Button">
             <Setter Property="Margin" Value="5"/>
@@ -30,36 +36,47 @@
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
-        
-        <!-- Title Bar -->
-        <Grid Grid.Row="0" Background="#0066CC" Height="30">
-            <TextBlock Text="温馨提示!" Foreground="White" VerticalAlignment="Center" HorizontalAlignment="Left" Margin="10,0,0,0" FontWeight="Bold"/>
+
+        <!-- 自绘标题栏 -->
+        <Grid Grid.Row="0" Background="#0066CC" Height="32" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+            <TextBlock Text="温馨提示" Foreground="White" VerticalAlignment="Center" HorizontalAlignment="Left" Margin="10,0,0,0" FontWeight="Bold"/>
+            <Button x:Name="CloseButton" Content="✕" Width="32" Height="32" HorizontalAlignment="Right" VerticalAlignment="Top"
+                    Background="Transparent" Foreground="White" BorderThickness="0" Click="CloseButton_Click"
+                    ToolTip="取消并关闭" Focusable="False"/>
         </Grid>
-        
-        <!-- Content Area -->
+
+        <!-- 内容区域 -->
         <Grid Grid.Row="1" Margin="10">
-            <StackPanel Orientation="Horizontal">
-                <Image Source="pack://application:,,,/System.Windows.Forms;component/System.Windows.Forms.Properties.Resources.exclamation.png" Width="48" Height="48" Margin="10,0,10,0"/>
-                <TextBlock Text="退出眼睛小护士将不能提醒您定时休息！为了您的健康着想，我们建议保持眼睛小护士运行！" TextWrapping="Wrap" FontSize="14" VerticalAlignment="Center"/>
-            </StackPanel>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Border Grid.Column="0" Width="44" Height="44" CornerRadius="22" Background="#FFF4CE" BorderBrush="#F0C36D" BorderThickness="1" Margin="10,0,12,0" VerticalAlignment="Center">
+                <TextBlock Text="!" FontSize="26" FontWeight="Bold" Foreground="#B26A00" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0"/>
+            </Border>
+            <TextBlock Grid.Column="1" Text="退出眼睛小护士将不能提醒您定时休息！为了您的健康着想，我们建议保持眼睛小护士运行！" TextWrapping="Wrap" FontSize="14" VerticalAlignment="Center"/>
         </Grid>
-        
-        <!-- Button and ComboBox Area -->
+
+        <!-- 选项与按钮 -->
         <Grid Grid.Row="2" Margin="10">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
             <ComboBox x:Name="ExitOptionComboBox" SelectedIndex="4" Grid.Column="0" VerticalAlignment="Center" HorizontalAlignment="Left" Margin="5,0,0,0">
-                        <ComboBoxItem Content="完全关闭退出"/>
-                        <ComboBoxItem Content="暂时关闭10分钟"/>
-                        <ComboBoxItem Content="暂时关闭15分钟"/>
-                        <ComboBoxItem Content="暂时关闭20分钟"/>
-                        <ComboBoxItem Content="暂时关闭1小时"/>
-                    </ComboBox>
+                <ComboBoxItem Content="完全关闭退出" Tag="ExitCompletely"/>
+                <ComboBoxItem Content="暂时关闭10分钟" Tag="TemporaryExit10Minutes"/>
+                <ComboBoxItem Content="暂时关闭15分钟" Tag="TemporaryExit15Minutes"/>
+                <ComboBoxItem Content="暂时关闭20分钟" Tag="TemporaryExit20Minutes"/>
+                <ComboBoxItem Content="暂时关闭1小时" Tag="TemporaryExit1Hour"/>
+            </ComboBox>
             <StackPanel Orientation="Horizontal" Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
-                <Button x:Name="OKButton" Content="确定(Y)" Click="OKButton_Click"/>
-                <Button x:Name="CancelButton" Content="取消(C)" Click="CancelButton_Click"/>
+                <Button x:Name="OKButton" IsDefault="True" Click="OKButton_Click">
+                    <AccessText>确定(_Y)</AccessText>
+                </Button>
+                <Button x:Name="CancelButton" IsCancel="True" Click="CancelButton_Click">
+                    <AccessText>取消(_C)</AccessText>
+                </Button>
             </StackPanel>
         </Grid>
     </Grid>
