@@ -209,6 +209,7 @@ namespace EyeGuard
             {
                 case ExitConfirmationWindow.ExitOption.ExitCompletely:
                     // 完全关闭退出
+                    _screenController.PrepareForShutdown();
                     System.Windows.Application.Current.Shutdown();
                     break;
                 case ExitConfirmationWindow.ExitOption.TemporaryExit10Minutes:
