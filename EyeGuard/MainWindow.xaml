@@ -47,6 +47,7 @@
                 <CheckBox x:Name="IdlePauseCheckBox" Margin="0,6,0,0">
                     <TextBlock Text="离开电脑、锁屏或休眠时自动暂停（空闲 5 分钟后暂停）" TextWrapping="Wrap"/>
                 </CheckBox>
+                <TextBlock x:Name="SettingsStatusText" Margin="0,8,0,0" TextWrapping="Wrap" Foreground="#C62828"/>
             </StackPanel>
         </GroupBox>
 

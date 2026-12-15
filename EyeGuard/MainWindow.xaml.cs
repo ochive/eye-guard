@@ -75,7 +75,9 @@ namespace EyeGuard
                 WarningTextBox.Text = "60";
                 if (SaveSettingsFromUI(showNotification: false))
                 {
-                    _trayIcon.ShowNotification("已应用 20-20-20 预设：每 20 分钟休息 20 秒");
+                    var message = "已应用 20-20-20 预设：每 20 分钟休息 20 秒";
+                    ShowSettingsStatus(message);
+                    _trayIcon.ShowNotification(message);
                 }
             };
 
@@ -116,11 +118,13 @@ namespace EyeGuard
 
         private bool SaveSettingsFromUI(bool showNotification)
         {
+            SettingsStatusText.Text = string.Empty;
+
             if (!int.TryParse(IntervalTextBox.Text.Trim(), out var intervalMinutes) ||
                 intervalMinutes < AppSettings.MinIntervalMinutes ||
                 intervalMinutes > AppSettings.MaxIntervalMinutes)
             {
-                ShowMessage($"提醒间隔请输入 {AppSettings.MinIntervalMinutes}~{AppSettings.MaxIntervalMinutes} 之间的整数（分钟）。");
+                ShowSettingsError($"提醒间隔请输入 {AppSettings.MinIntervalMinutes}~{AppSettings.MaxIntervalMinutes} 之间的整数（分钟）。");
                 return false;
             }
 
@@ -128,7 +132,7 @@ namespace EyeGuard
                 blackoutSeconds < AppSettings.MinBlackoutDurationSeconds ||
                 blackoutSeconds > AppSettings.MaxBlackoutDurationSeconds)
             {
-                ShowMessage($"休息时长请输入 {AppSettings.MinBlackoutDurationSeconds}~{AppSettings.MaxBlackoutDurationSeconds} 之间的整数（秒）。");
+                ShowSettingsError($"休息时长请输入 {AppSettings.MinBlackoutDurationSeconds}~{AppSettings.MaxBlackoutDurationSeconds} 之间的整数（秒）。");
                 return false;
             }
 
@@ -137,7 +141,7 @@ namespace EyeGuard
                 warningSeconds < 0 ||
                 warningSeconds > maxWarningSeconds)
             {
-                ShowMessage($"提前提醒请输入 0~{maxWarningSeconds} 之间的整数（秒）。");
+                ShowSettingsError($"提前提醒请输入 0~{maxWarningSeconds} 之间的整数（秒）。");
                 return false;
             }
 
@@ -154,7 +158,9 @@ namespace EyeGuard
             var saved = newSettings.Save();
             if (!saved)
             {
-                ShowMessage("设置保存失败，本次修改仅在当前运行期间生效。");
+                var message = "设置保存失败，本次修改仅在当前运行期间生效。";
+                ShowMessage(message, MessageBoxImage.Warning);
+                ShowSettingsError(message);
             }
 
             var timerSettingsChanged =
@@ -187,12 +193,28 @@ namespace EyeGuard
 
             LoadSettingsToUI();
             UpdateUI();
-            if (saved && showNotification)
+            if (saved)
             {
-                _trayIcon.ShowNotification("设置已保存");
+                ShowSettingsStatus("设置已保存");
+                if (showNotification)
+                {
+                    _trayIcon.ShowNotification("设置已保存");
+                }
             }
 
-            return true;
+            return saved;
+        }
+
+        private void ShowSettingsError(string message)
+        {
+            SettingsStatusText.Foreground = System.Windows.Media.Brushes.Firebrick;
+            SettingsStatusText.Text = message;
+        }
+
+        private void ShowSettingsStatus(string message)
+        {
+            SettingsStatusText.Foreground = System.Windows.Media.Brushes.SeaGreen;
+            SettingsStatusText.Text = message;
         }
 
         private void InitializeFullscreenMonitor()
@@ -368,7 +390,7 @@ namespace EyeGuard
             if (result == AutoStartResult.Success)
             {
                 _trayIcon.SetAutoStartState(_autoStartProvider.IsEnabled);
-                ShowMessage(enabled ? "已设置为开机启动" : "已取消开机启动");
+                _trayIcon.ShowNotification(enabled ? "已设置为开机启动" : "已取消开机启动");
                 return;
             }
 
@@ -380,7 +402,7 @@ namespace EyeGuard
                 AutoStartResult.DisabledByPolicy => "系统策略禁止修改开机启动。",
                 AutoStartResult.NotSupported => "当前运行方式不支持开机启动设置。",
                 _ => "设置开机启动失败，请检查系统权限或安全软件拦截。"
-            });
+            }, MessageBoxImage.Warning);
         }
 
         private void UpdateUI()
@@ -424,9 +446,9 @@ namespace EyeGuard
             _trayIcon.UpdateStatus(status);
         }
 
-        private void ShowMessage(string message)
+        private void ShowMessage(string message, MessageBoxImage image = MessageBoxImage.Information)
         {
-            System.Windows.MessageBox.Show(message, AppSettings.ProductName, MessageBoxButton.OK, MessageBoxImage.Information);
+            System.Windows.MessageBox.Show(message, AppSettings.ProductName, MessageBoxButton.OK, image);
         }
 
         private void HandleTimerElapsed()
