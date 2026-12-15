@@ -15,7 +15,9 @@ namespace EyeGuard.Core
         public const int DefaultWarningSeconds = 60;
         public const bool DefaultPauseOnFullscreen = true;
         public const bool DefaultPauseOnIdle = true;
-        public const int IdleThresholdSeconds = 300;
+        public const int DefaultIdleThresholdMinutes = 5;
+        public const int MinIdleThresholdMinutes = 1;
+        public const int MaxIdleThresholdMinutes = 60;
 
         public const int MinIntervalMinutes = 1;
         public const int MaxIntervalMinutes = 240;
@@ -36,6 +38,7 @@ namespace EyeGuard.Core
         public int WarningSeconds { get; set; } = DefaultWarningSeconds;
         public bool PauseOnFullscreen { get; set; } = DefaultPauseOnFullscreen;
         public bool PauseOnIdle { get; set; } = DefaultPauseOnIdle;
+        public int IdleThresholdMinutes { get; set; } = DefaultIdleThresholdMinutes;
         public bool HasShownFirstRunHint { get; set; }
 
         [JsonIgnore]
@@ -101,6 +104,7 @@ namespace EyeGuard.Core
         {
             IntervalMinutes = Math.Clamp(IntervalMinutes, MinIntervalMinutes, MaxIntervalMinutes);
             BlackoutDurationSeconds = Math.Clamp(BlackoutDurationSeconds, MinBlackoutDurationSeconds, MaxBlackoutDurationSeconds);
+            IdleThresholdMinutes = Math.Clamp(IdleThresholdMinutes, MinIdleThresholdMinutes, MaxIdleThresholdMinutes);
 
             var maxWarning = Math.Min(MaxWarningSeconds, IntervalTotalSeconds - 1);
             WarningSeconds = Math.Clamp(WarningSeconds, 0, maxWarning);

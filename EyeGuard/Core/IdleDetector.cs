@@ -1,3 +1,4 @@
+using System;
 using System.Runtime.InteropServices;
 
 namespace EyeGuard.Core
@@ -7,7 +8,7 @@ namespace EyeGuard.Core
     /// </summary>
     public class IdleDetector
     {
-        public bool IsIdle()
+        public bool IsIdle(int thresholdSeconds)
         {
             try
             {
@@ -21,7 +22,7 @@ namespace EyeGuard.Core
                 }
 
                 var elapsedMilliseconds = unchecked((uint)GetTickCount() - info.dwTime);
-                return elapsedMilliseconds >= (uint)AppSettings.IdleThresholdSeconds * 1000;
+                return elapsedMilliseconds >= (uint)Math.Max(1, thresholdSeconds) * 1000;
             }
             catch
             {

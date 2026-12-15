@@ -1,5 +1,6 @@
 using System;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using EyeGuard.Core;
@@ -123,6 +124,25 @@ namespace EyeGuard
             WarningTextBox.Text = _settings.WarningSeconds.ToString();
             FullscreenPauseCheckBox.IsChecked = _settings.PauseOnFullscreen;
             IdlePauseCheckBox.IsChecked = _settings.PauseOnIdle;
+
+            var thresholdTag = _settings.IdleThresholdMinutes.ToString();
+            foreach (ComboBoxItem item in IdleThresholdComboBox.Items)
+            {
+                if (string.Equals(item.Tag?.ToString(), thresholdTag, StringComparison.Ordinal))
+                {
+                    IdleThresholdComboBox.SelectedItem = item;
+                    return;
+                }
+            }
+
+            // 兼容手动编辑 settings.json 后写入非预设值的情况。
+            var customItem = new ComboBoxItem
+            {
+                Content = $"{_settings.IdleThresholdMinutes} 分钟",
+                Tag = thresholdTag
+            };
+            IdleThresholdComboBox.Items.Add(customItem);
+            IdleThresholdComboBox.SelectedItem = customItem;
         }
 
         private bool SaveSettingsFromUI(bool showNotification)
@@ -154,13 +174,24 @@ namespace EyeGuard
                 return false;
             }
 
+            if (IdleThresholdComboBox.SelectedItem is not ComboBoxItem { Tag: string thresholdTag } ||
+                !int.TryParse(thresholdTag, out var idleThresholdMinutes) ||
+                idleThresholdMinutes < AppSettings.MinIdleThresholdMinutes ||
+                idleThresholdMinutes > AppSettings.MaxIdleThresholdMinutes)
+            {
+                ShowSettingsError("离开判定时间无效，请重新选择。");
+                return false;
+            }
+
             var newSettings = new AppSettings
             {
                 IntervalMinutes = intervalMinutes,
                 BlackoutDurationSeconds = blackoutSeconds,
                 WarningSeconds = warningSeconds,
                 PauseOnFullscreen = FullscreenPauseCheckBox.IsChecked == true,
-                PauseOnIdle = IdlePauseCheckBox.IsChecked == true
+                PauseOnIdle = IdlePauseCheckBox.IsChecked == true,
+                IdleThresholdMinutes = idleThresholdMinutes,
+                HasShownFirstRunHint = _settings.HasShownFirstRunHint
             };
             newSettings.Normalize();
 
@@ -177,12 +208,14 @@ namespace EyeGuard
                 newSettings.WarningSeconds != _settings.WarningSeconds;
             var fullscreenSettingChanged = newSettings.PauseOnFullscreen != _settings.PauseOnFullscreen;
             var idleSettingChanged = newSettings.PauseOnIdle != _settings.PauseOnIdle;
+            var idleThresholdChanged = newSettings.IdleThresholdMinutes != _settings.IdleThresholdMinutes;
 
             _settings.IntervalMinutes = newSettings.IntervalMinutes;
             _settings.BlackoutDurationSeconds = newSettings.BlackoutDurationSeconds;
             _settings.WarningSeconds = newSettings.WarningSeconds;
             _settings.PauseOnFullscreen = newSettings.PauseOnFullscreen;
             _settings.PauseOnIdle = newSettings.PauseOnIdle;
+            _settings.IdleThresholdMinutes = newSettings.IdleThresholdMinutes;
 
             if (timerSettingsChanged)
             {
@@ -198,6 +231,10 @@ namespace EyeGuard
             if (idleSettingChanged)
             {
                 UpdateIdleMonitorState();
+            }
+            else if (idleThresholdChanged)
+            {
+                UpdateIdleState();
             }
 
             LoadSettingsToUI();
@@ -311,7 +348,7 @@ namespace EyeGuard
                 return;
             }
 
-            var isIdle = _sessionLocked || _suspended || _idleDetector.IsIdle();
+            var isIdle = _sessionLocked || _suspended || _idleDetector.IsIdle(_settings.IdleThresholdMinutes * 60);
             if (isIdle)
             {
                 _warningWindow?.Close();

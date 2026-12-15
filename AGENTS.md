@@ -9,7 +9,7 @@
 - `Core/AutoStart/`：开机启动抽象。绿色版 `RegistryAutoStartProvider` 写 HKCU Run，MSIX 版 `PackagedStartupTaskProvider` 调 `StartupTask`，由 `AutoStartProviderFactory` 按是否运行在包内选择。
 - `Core/TimerManager.cs`：UI 线程 `DispatcherTimer` 倒计时与暂停状态机，按 `UtcNow` 截止时间计算剩余秒数；区分用户暂停、限时暂停（`PauseFor`）、全屏暂停和离开暂停。事件：`TimeUpdated` / `TimeWarning` / `TimerElapsed` / `StateChanged`。
 - `Core/ScreenController.cs` 全屏黑屏，`Core/FullscreenDetector.cs` 判断前台全屏程序（窗口几何 + `SHQueryUserNotificationState`），`Core/IdleDetector.cs` 通过 `GetLastInputInfo` 检测空闲。
-- `Core/AppSettings.cs`：用户设置持久化到 `%APPDATA%\EyeGuard\settings.json`，字段包括提醒间隔、休息时长、提前提醒、`PauseOnFullscreen`（全屏期间不打扰）、`PauseOnIdle`（离开/锁屏/休眠自动暂停）。主窗口内有设置面板与 20-20-20 预设。
+- `Core/AppSettings.cs`：用户设置持久化到 `%APPDATA%\EyeGuard\settings.json`，字段包括提醒间隔、休息时长、提前提醒、`PauseOnFullscreen`（全屏期间不打扰）、`PauseOnIdle`（离开/锁屏/休眠自动暂停）、`IdleThresholdMinutes`（空闲判定分钟数）。主窗口内有设置面板与 20-20-20 预设。
 - `WarningWindow`：提前提醒，带倒计时与“立即休息 / 推迟 3、5、8 分钟”。`ExitConfirmationWindow`：退出选项（立即退出 / 临时退出 10、15、20 分钟或 1 小时，默认选中 1 小时）。
 - `EyeGuard/docs/总体设计.md` 是最初方案（写的是 WinUI3 与设置界面），与实际 WPF 代码不一致，以代码为准。
 
