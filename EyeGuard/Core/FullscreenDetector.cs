@@ -48,6 +48,12 @@ namespace EyeGuard.Core
                     return false;
                 }
 
+                // 独占全屏（尤其是 Direct3D 游戏）可能仍带标题样式，用系统通知状态补充判断。
+                if (IsSystemBusyWithFullscreen())
+                {
+                    return true;
+                }
+
                 // 普通最大化窗口带有标题栏，只覆盖工作区，不应按全屏处理。
                 int style = GetWindowLong(foregroundWindow, GWL_STYLE);
                 if ((style & WS_CAPTION) == WS_CAPTION)
@@ -113,6 +119,17 @@ namespace EyeGuard.Core
             return result == 0 && cloaked != 0;
         }
 
+        private static bool IsSystemBusyWithFullscreen()
+        {
+            // QUNS_BUSY = 2（全屏程序或演示设置）、QUNS_RUNNING_D3D_FULL_SCREEN = 3、QUNS_PRESENTATION_MODE = 4
+            if (SHQueryUserNotificationState(out int state) != 0)
+            {
+                return false;
+            }
+
+            return state is 2 or 3 or 4;
+        }
+
         private static bool TryGetWindowBounds(IntPtr window, out RECT bounds)
         {
             // 优先取 DWM 扩展边框，避免无边框全屏窗口被不可见缩放边框撑大。
@@ -159,6 +176,9 @@ namespace EyeGuard.Core
         [DllImport("user32.dll", EntryPoint = "GetMonitorInfoW")]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO lpmi);
+
+        [DllImport("shell32.dll")]
+        private static extern int SHQueryUserNotificationState(out int pquns);
 
         [DllImport("dwmapi.dll")]
         private static extern int DwmGetWindowAttribute(

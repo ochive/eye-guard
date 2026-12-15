@@ -13,7 +13,9 @@ namespace EyeGuard.UI
 
         public event EventHandler? ShowMainWindow;
         public event EventHandler? ExitApplication;
-        public event EventHandler? PauseTimer;
+        public event EventHandler<int>? PostponeRequested;
+        public event EventHandler<int>? PauseRequested;
+        public event EventHandler? ResumeRequested;
         public event EventHandler? ImmediateRest;
         public event EventHandler<bool>? AutoStartToggleRequested;
 
@@ -52,8 +54,22 @@ namespace EyeGuard.UI
 
             _contextMenu.Items.Add(new ToolStripSeparator());
 
-            var pauseItem = _contextMenu.Items.Add("推迟休息");
-            pauseItem.Click += (sender, e) => PauseTimer?.Invoke(this, EventArgs.Empty);
+            var pauseItem = new ToolStripMenuItem("暂停提醒");
+            pauseItem.DropDownItems.Add("30 分钟", null, (sender, e) => PauseRequested?.Invoke(this, 30));
+            pauseItem.DropDownItems.Add("1 小时", null, (sender, e) => PauseRequested?.Invoke(this, 60));
+            pauseItem.DropDownItems.Add("2 小时", null, (sender, e) => PauseRequested?.Invoke(this, 120));
+            pauseItem.DropDownItems.Add(new ToolStripSeparator());
+            pauseItem.DropDownItems.Add("无限期", null, (sender, e) => PauseRequested?.Invoke(this, 0));
+            _contextMenu.Items.Add(pauseItem);
+
+            var resumeItem = _contextMenu.Items.Add("恢复提醒");
+            resumeItem.Click += (sender, e) => ResumeRequested?.Invoke(this, EventArgs.Empty);
+
+            var postponeItem = new ToolStripMenuItem("推迟休息");
+            postponeItem.DropDownItems.Add("5 分钟", null, (sender, e) => PostponeRequested?.Invoke(this, 5));
+            postponeItem.DropDownItems.Add("10 分钟", null, (sender, e) => PostponeRequested?.Invoke(this, 10));
+            postponeItem.DropDownItems.Add("15 分钟", null, (sender, e) => PostponeRequested?.Invoke(this, 15));
+            _contextMenu.Items.Add(postponeItem);
 
             var immediateRestItem = _contextMenu.Items.Add("立即休息");
             immediateRestItem.Click += (sender, e) => ImmediateRest?.Invoke(this, EventArgs.Empty);
@@ -69,6 +85,11 @@ namespace EyeGuard.UI
         public void UpdateStatus(string status)
         {
             _notifyIcon.Text = $"{AppSettings.ProductName} - {status}";
+        }
+
+        public void ShowNotification(string message)
+        {
+            _notifyIcon.ShowBalloonTip(2000, AppSettings.ProductName, message, ToolTipIcon.Info);
         }
 
         public void SetAutoStartState(bool enabled)

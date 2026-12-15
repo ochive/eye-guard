@@ -1,30 +1,33 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Forms;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Threading;
 
 namespace EyeGuard.Core
 {
-    public class ScreenController
+    public class ScreenController : IDisposable
     {
-        private List<Window> _blackoutWindows;
-        private List<TextBlock> _countdownTexts;
-        private DispatcherTimer _blackoutTimer;
+        private const uint SWP_NOACTIVATE = 0x0010;
+        private static readonly IntPtr HWND_TOPMOST = new(-1);
+
+        private readonly List<Window> _blackoutWindows = new();
+        private readonly List<TextBlock> _countdownTexts = new();
+        private readonly DispatcherTimer _blackoutTimer;
         private int _remainingSeconds;
         private bool _allowClose;
-        
+        private bool _disposed;
+
         public event EventHandler? BlackoutEnded;
-        
+
         public bool IsBlackoutActive { get; private set; }
         public int RemainingSeconds => _remainingSeconds;
-        
+
         public ScreenController()
         {
-            _blackoutWindows = new List<Window>();
-            _countdownTexts = new List<TextBlock>();
             _blackoutTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
             _blackoutTimer.Tick += OnBlackoutTimerTick;
 
@@ -34,16 +37,18 @@ namespace EyeGuard.Core
                 System.Windows.Application.Current.SessionEnding += OnSessionEnding;
             }
         }
-        
-        public void StartBlackout()
+
+        public void StartBlackout(int durationSeconds)
         {
-            if (IsBlackoutActive)
+            if (_disposed || IsBlackoutActive)
+            {
                 return;
-            
+            }
+
             IsBlackoutActive = true;
             _allowClose = false;
-            _remainingSeconds = AppSettings.BlackoutDurationSeconds;
-            
+            _remainingSeconds = Math.Max(1, durationSeconds);
+
             // 为每个显示器创建黑屏窗口
             Window? primaryWindow = null;
             foreach (var screen in System.Windows.Forms.Screen.AllScreens)
@@ -51,6 +56,7 @@ namespace EyeGuard.Core
                 var window = CreateBlackoutWindow(screen);
                 _blackoutWindows.Add(window);
                 window.Show();
+                ApplyScreenBounds(window, screen.Bounds);
                 if (screen.Primary)
                 {
                     primaryWindow = window;
@@ -61,28 +67,19 @@ namespace EyeGuard.Core
             var activeWindow = primaryWindow ?? _blackoutWindows.FirstOrDefault();
             activeWindow?.Activate();
             activeWindow?.Focus();
-            
+
             _blackoutTimer.Start();
         }
-        
+
         public void EndBlackout()
         {
             if (!IsBlackoutActive)
-                return;
-            
-            _blackoutTimer.Stop();
-            
-            // 关闭所有黑屏窗口（先放行 Closing 中的拦截）
-            _allowClose = true;
-            var windows = _blackoutWindows.ToArray();
-            _blackoutWindows.Clear();
-            _countdownTexts.Clear();
-            foreach (var window in windows)
             {
-                window.Close();
+                return;
             }
-            _allowClose = false;
-            
+
+            _blackoutTimer.Stop();
+            CloseBlackoutWindows();
             IsBlackoutActive = false;
             BlackoutEnded?.Invoke(this, EventArgs.Empty);
         }
@@ -95,7 +92,7 @@ namespace EyeGuard.Core
             _allowClose = true;
             _blackoutTimer.Stop();
         }
-        
+
         private Window CreateBlackoutWindow(System.Windows.Forms.Screen screen)
         {
             var textBlock = new TextBlock
@@ -107,17 +104,20 @@ namespace EyeGuard.Core
                 VerticalAlignment = VerticalAlignment.Center,
                 TextAlignment = TextAlignment.Center
             };
-            
+
             var window = new Window
             {
                 WindowStyle = WindowStyle.None,
-                AllowsTransparency = true,
+                ResizeMode = ResizeMode.NoResize,
+                AllowsTransparency = false,
                 Background = System.Windows.Media.Brushes.Black,
                 Topmost = true,
-                Left = screen.Bounds.Left,
-                Top = screen.Bounds.Top,
-                Width = screen.Bounds.Width,
-                Height = screen.Bounds.Height,
+                ShowInTaskbar = false,
+                WindowStartupLocation = WindowStartupLocation.Manual,
+                Left = 0,
+                Top = 0,
+                Width = 100,
+                Height = 100,
                 Content = textBlock
             };
 
@@ -142,27 +142,65 @@ namespace EyeGuard.Core
                 }
             };
 
+            // 跨 DPI 显示器移动或首次布局后，按物理像素重新校准窗口边界。
+            window.Loaded += (sender, e) => ApplyScreenBounds(window, screen.Bounds);
+            window.DpiChanged += (sender, e) => ApplyScreenBounds(window, screen.Bounds);
+
             // 窗口被外部关闭（如系统注销）时从列表中移除，避免残留引用。
             window.Closed += (sender, e) =>
             {
                 _blackoutWindows.Remove(window);
                 _countdownTexts.Remove(textBlock);
             };
-            
+
             _countdownTexts.Add(textBlock);
             return window;
         }
-        
+
+        /// <summary>
+        /// 使用 Win32 物理像素定位窗口，避免混合 DPI 多显示器下 WPF 的 DIP 换算错位。
+        /// </summary>
+        private static void ApplyScreenBounds(Window window, System.Drawing.Rectangle bounds)
+        {
+            var handle = new WindowInteropHelper(window).Handle;
+            if (handle == IntPtr.Zero)
+            {
+                return;
+            }
+
+            SetWindowPos(
+                handle,
+                HWND_TOPMOST,
+                bounds.Left,
+                bounds.Top,
+                bounds.Width,
+                bounds.Height,
+                SWP_NOACTIVATE);
+        }
+
+        private void CloseBlackoutWindows()
+        {
+            _allowClose = true;
+            var windows = _blackoutWindows.ToArray();
+            _blackoutWindows.Clear();
+            _countdownTexts.Clear();
+            foreach (var window in windows)
+            {
+                window.Close();
+            }
+            _allowClose = false;
+        }
+
         private void OnBlackoutTimerTick(object? sender, EventArgs e)
         {
             _remainingSeconds--;
-            
+
             // 更新所有窗口的倒计时文本
             foreach (var textBlock in _countdownTexts)
             {
                 textBlock.Text = $"{_remainingSeconds}";
             }
-            
+
             if (_remainingSeconds <= 0)
             {
                 EndBlackout();
@@ -175,15 +213,40 @@ namespace EyeGuard.Core
             _allowClose = true;
             _blackoutTimer.Stop();
         }
-        
+
         public void Dispose()
         {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
             if (System.Windows.Application.Current != null)
             {
                 System.Windows.Application.Current.SessionEnding -= OnSessionEnding;
             }
-            _blackoutTimer?.Stop();
-            EndBlackout();
+
+            _blackoutTimer.Stop();
+            _blackoutTimer.Tick -= OnBlackoutTimerTick;
+
+            // 退出清理时只关闭窗口，不再触发 BlackoutEnded 回调。
+            if (IsBlackoutActive)
+            {
+                IsBlackoutActive = false;
+                CloseBlackoutWindows();
+            }
         }
+
+        [DllImport("user32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool SetWindowPos(
+            IntPtr hWnd,
+            IntPtr hWndInsertAfter,
+            int x,
+            int y,
+            int cx,
+            int cy,
+            uint uFlags);
     }
 }

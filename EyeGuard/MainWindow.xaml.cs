@@ -1,15 +1,7 @@
 using System;
-using System.Text;
 using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Data;
-using System.Windows.Documents;
-using System.Windows.Input;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
-using System.Windows.Navigation;
-using System.Windows.Shapes;
 using System.Windows.Threading;
+using Microsoft.Win32;
 using EyeGuard.Core;
 using EyeGuard.Core.AutoStart;
 using EyeGuard.UI;
@@ -21,36 +13,45 @@ namespace EyeGuard
     /// </summary>
     public partial class MainWindow : Window
     {
+        private readonly AppSettings _settings = AppSettings.Load();
         private TimerManager _timerManager = null!;
         private ScreenController _screenController = null!;
         private FullscreenDetector _fullscreenDetector = null!;
-        private VoiceReminderPlayer _voiceReminderPlayer = null!;
+        private IdleDetector _idleDetector = null!;
         private TrayIcon _trayIcon = null!;
         private IAutoStartProvider _autoStartProvider = null!;
-        
+        private DispatcherTimer _fullscreenMonitor = null!;
+        private DispatcherTimer _idleMonitor = null!;
+        private bool _sessionLocked;
+        private bool _suspended;
+        private WarningWindow? _warningWindow;
+
         public MainWindow()
         {
             InitializeComponent();
             InitializeComponents();
             InitializeEventHandlers();
+            LoadSettingsToUI();
+            InitializeFullscreenMonitor();
+            InitializeIdleMonitor();
             AutoStartTimer();
             InitializeAutoStart();
-            
+
             // 默认隐藏主窗口，仅在托盘运行
             this.Visibility = Visibility.Hidden;
             this.ShowInTaskbar = false;
         }
-        
+
         private void InitializeComponents()
         {
-            _timerManager = new TimerManager();
+            _timerManager = new TimerManager(_settings.IntervalTotalSeconds, _settings.WarningSeconds);
             _screenController = new ScreenController();
             _fullscreenDetector = new FullscreenDetector();
-            _voiceReminderPlayer = new VoiceReminderPlayer();
+            _idleDetector = new IdleDetector();
             _trayIcon = new TrayIcon();
             _autoStartProvider = AutoStartProviderFactory.Create();
         }
-        
+
         private void InitializeEventHandlers()
         {
             // 按钮点击事件
@@ -59,61 +60,285 @@ namespace EyeGuard
                 if (_timerManager.IsRunning)
                 {
                     _timerManager.Pause();
-                    ShowMessage("已暂停计时");
                 }
                 else
                 {
                     _timerManager.Start();
-                    ShowMessage("已继续计时");
                 }
             };
-            
-            // 定时器事件
-            _timerManager.TimerElapsed += (sender, e) =>
+
+            SaveSettingsButton.Click += (sender, e) => SaveSettingsFromUI(showNotification: true);
+            Preset202020Button.Click += (sender, e) =>
             {
-                // 在UI线程中决定黑屏还是全屏语音提醒
-                Dispatcher.Invoke(HandleTimerElapsed);
+                IntervalTextBox.Text = "20";
+                BlackoutDurationTextBox.Text = "20";
+                WarningTextBox.Text = "60";
+                if (SaveSettingsFromUI(showNotification: false))
+                {
+                    _trayIcon.ShowNotification("已应用 20-20-20 预设：每 20 分钟休息 20 秒");
+                }
             };
-            _timerManager.TimeUpdated += (sender, e) =>
-            {
-                // 在UI线程中更新UI
-                Dispatcher.Invoke(() => UpdateUI());
-            };
-            _timerManager.StateChanged += (sender, e) =>
-            {
-                // 暂停/继续后立即刷新按钮和托盘状态，不等下一次计时更新
-                Dispatcher.Invoke(() => UpdateUI());
-            };
-            _timerManager.TimeWarning += (sender, e) =>
-            {
-                // 在UI线程中显示警告窗口
-                Dispatcher.Invoke(() => ShowWarningWindow());
-            };
-            
+
+            // 定时器事件（TimerManager 在 UI 线程触发事件）
+            _timerManager.TimerElapsed += (sender, e) => HandleTimerElapsed();
+            _timerManager.TimeUpdated += (sender, e) => UpdateUI();
+            _timerManager.StateChanged += (sender, e) => UpdateUI();
+            _timerManager.TimeWarning += (sender, e) => ShowWarningWindow();
+
             // 黑屏结束事件
             _screenController.BlackoutEnded += (sender, e) =>
             {
                 _timerManager.Start();
             };
-            
+
             // 托盘图标事件
             _trayIcon.ShowMainWindow += (sender, e) => ShowWindow();
             _trayIcon.ExitApplication += (sender, e) => ShowExitConfirmationWindow();
             _trayIcon.AutoStartToggleRequested += async (sender, enabled) => await ToggleAutoStartAsync(enabled);
-            _trayIcon.PauseTimer += (sender, e) =>
-            {
-                _timerManager.AddTime(1); // 推迟1分钟
-                ShowMessage("已经将休息时间推迟1分钟");
-            };
-            _trayIcon.ImmediateRest += (sender, e) =>
-            {
-                // 立即触发黑屏
-                _screenController.StartBlackout();
-                // 重置计时器
-                _timerManager.Reset();
-            };
+            _trayIcon.PauseRequested += (sender, minutes) => PauseReminders(minutes);
+            _trayIcon.ResumeRequested += (sender, e) => ResumeReminders();
+            _trayIcon.PostponeRequested += (sender, minutes) => PostponeRest(minutes);
+            _trayIcon.ImmediateRest += (sender, e) => StartImmediateRest();
         }
-        
+
+        private void LoadSettingsToUI()
+        {
+            IntervalTextBox.Text = _settings.IntervalMinutes.ToString();
+            BlackoutDurationTextBox.Text = _settings.BlackoutDurationSeconds.ToString();
+            WarningTextBox.Text = _settings.WarningSeconds.ToString();
+            FullscreenPauseCheckBox.IsChecked = _settings.PauseOnFullscreen;
+            IdlePauseCheckBox.IsChecked = _settings.PauseOnIdle;
+        }
+
+        private bool SaveSettingsFromUI(bool showNotification)
+        {
+            if (!int.TryParse(IntervalTextBox.Text.Trim(), out var intervalMinutes) ||
+                intervalMinutes < AppSettings.MinIntervalMinutes ||
+                intervalMinutes > AppSettings.MaxIntervalMinutes)
+            {
+                ShowMessage($"提醒间隔请输入 {AppSettings.MinIntervalMinutes}~{AppSettings.MaxIntervalMinutes} 之间的整数（分钟）。");
+                return false;
+            }
+
+            if (!int.TryParse(BlackoutDurationTextBox.Text.Trim(), out var blackoutSeconds) ||
+                blackoutSeconds < AppSettings.MinBlackoutDurationSeconds ||
+                blackoutSeconds > AppSettings.MaxBlackoutDurationSeconds)
+            {
+                ShowMessage($"休息时长请输入 {AppSettings.MinBlackoutDurationSeconds}~{AppSettings.MaxBlackoutDurationSeconds} 之间的整数（秒）。");
+                return false;
+            }
+
+            var maxWarningSeconds = Math.Min(AppSettings.MaxWarningSeconds, intervalMinutes * 60 - 1);
+            if (!int.TryParse(WarningTextBox.Text.Trim(), out var warningSeconds) ||
+                warningSeconds < 0 ||
+                warningSeconds > maxWarningSeconds)
+            {
+                ShowMessage($"提前提醒请输入 0~{maxWarningSeconds} 之间的整数（秒）。");
+                return false;
+            }
+
+            var newSettings = new AppSettings
+            {
+                IntervalMinutes = intervalMinutes,
+                BlackoutDurationSeconds = blackoutSeconds,
+                WarningSeconds = warningSeconds,
+                PauseOnFullscreen = FullscreenPauseCheckBox.IsChecked == true,
+                PauseOnIdle = IdlePauseCheckBox.IsChecked == true
+            };
+            newSettings.Normalize();
+
+            var saved = newSettings.Save();
+            if (!saved)
+            {
+                ShowMessage("设置保存失败，本次修改仅在当前运行期间生效。");
+            }
+
+            var timerSettingsChanged =
+                newSettings.IntervalMinutes != _settings.IntervalMinutes ||
+                newSettings.WarningSeconds != _settings.WarningSeconds;
+            var fullscreenSettingChanged = newSettings.PauseOnFullscreen != _settings.PauseOnFullscreen;
+            var idleSettingChanged = newSettings.PauseOnIdle != _settings.PauseOnIdle;
+
+            _settings.IntervalMinutes = newSettings.IntervalMinutes;
+            _settings.BlackoutDurationSeconds = newSettings.BlackoutDurationSeconds;
+            _settings.WarningSeconds = newSettings.WarningSeconds;
+            _settings.PauseOnFullscreen = newSettings.PauseOnFullscreen;
+            _settings.PauseOnIdle = newSettings.PauseOnIdle;
+
+            if (timerSettingsChanged)
+            {
+                _warningWindow?.Close();
+                _timerManager.ApplySettings(_settings.IntervalTotalSeconds, _settings.WarningSeconds);
+            }
+
+            if (fullscreenSettingChanged)
+            {
+                UpdateFullscreenMonitorState();
+            }
+
+            if (idleSettingChanged)
+            {
+                UpdateIdleMonitorState();
+            }
+
+            LoadSettingsToUI();
+            UpdateUI();
+            if (saved && showNotification)
+            {
+                _trayIcon.ShowNotification("设置已保存");
+            }
+
+            return true;
+        }
+
+        private void InitializeFullscreenMonitor()
+        {
+            _fullscreenMonitor = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+            _fullscreenMonitor.Tick += (sender, e) => UpdateFullscreenState();
+            UpdateFullscreenMonitorState();
+        }
+
+        private void UpdateFullscreenMonitorState()
+        {
+            if (_settings.PauseOnFullscreen)
+            {
+                if (!_fullscreenMonitor.IsEnabled)
+                {
+                    _fullscreenMonitor.Start();
+                }
+
+                UpdateFullscreenState();
+            }
+            else
+            {
+                _fullscreenMonitor.Stop();
+                if (_timerManager.IsPausedByFullscreen)
+                {
+                    _timerManager.SetFullscreenPaused(false);
+                }
+            }
+        }
+
+        private void UpdateFullscreenState()
+        {
+            var isFullscreen = _fullscreenDetector.IsForegroundFullscreen();
+            if (isFullscreen)
+            {
+                _warningWindow?.Close();
+                if (!_timerManager.IsPausedByFullscreen)
+                {
+                    _timerManager.SetFullscreenPaused(true);
+                }
+            }
+            else if (_timerManager.IsPausedByFullscreen)
+            {
+                _timerManager.SetFullscreenPaused(false);
+                ResumeWarningIfNeeded();
+            }
+        }
+
+        private void InitializeIdleMonitor()
+        {
+            _idleMonitor = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            _idleMonitor.Tick += (sender, e) => UpdateIdleState();
+            SystemEvents.SessionSwitch += OnSessionSwitch;
+            SystemEvents.PowerModeChanged += OnPowerModeChanged;
+            UpdateIdleMonitorState();
+        }
+
+        private void UpdateIdleMonitorState()
+        {
+            if (_settings.PauseOnIdle)
+            {
+                if (!_idleMonitor.IsEnabled)
+                {
+                    _idleMonitor.Start();
+                }
+
+                UpdateIdleState();
+            }
+            else
+            {
+                _idleMonitor.Stop();
+                _sessionLocked = false;
+                _suspended = false;
+                if (_timerManager.IsPausedByIdle)
+                {
+                    _timerManager.SetIdlePaused(false);
+                }
+            }
+        }
+
+        private void UpdateIdleState()
+        {
+            if (!_settings.PauseOnIdle)
+            {
+                return;
+            }
+
+            var isIdle = _sessionLocked || _suspended || _idleDetector.IsIdle();
+            if (isIdle)
+            {
+                _warningWindow?.Close();
+                if (!_timerManager.IsPausedByIdle)
+                {
+                    _timerManager.SetIdlePaused(true);
+                }
+            }
+            else if (_timerManager.IsPausedByIdle)
+            {
+                _timerManager.SetIdlePaused(false);
+                ResumeWarningIfNeeded();
+            }
+        }
+
+        private void OnSessionSwitch(object sender, SessionSwitchEventArgs e)
+        {
+            if (e.Reason == SessionSwitchReason.SessionLock)
+            {
+                _sessionLocked = true;
+            }
+            else if (e.Reason == SessionSwitchReason.SessionUnlock)
+            {
+                _sessionLocked = false;
+            }
+            else
+            {
+                return;
+            }
+
+            Dispatcher.BeginInvoke(new Action(UpdateIdleState));
+        }
+
+        private void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e)
+        {
+            if (e.Mode == PowerModes.Suspend)
+            {
+                _suspended = true;
+            }
+            else if (e.Mode == PowerModes.Resume)
+            {
+                _suspended = false;
+            }
+            else
+            {
+                return;
+            }
+
+            Dispatcher.BeginInvoke(new Action(UpdateIdleState));
+        }
+
+        private void ResumeWarningIfNeeded()
+        {
+            if (_timerManager.IsRunning &&
+                _timerManager.IsInWarningPeriod &&
+                _timerManager.RemainingTotalSeconds > 0 &&
+                _warningWindow == null)
+            {
+                ShowWarningWindow();
+            }
+        }
+
         private void AutoStartTimer()
         {
             _timerManager.Start();
@@ -153,96 +378,165 @@ namespace EyeGuard
                 _ => "设置开机启动失败，请检查系统权限或安全软件拦截。"
             });
         }
-        
+
         private void UpdateUI()
         {
             // 更新剩余时间显示
-            TimeRemainingText.Text = $"{_timerManager.RemainingMinutes:00}:{_timerManager.RemainingSeconds:00}";
-            
-            // 更新暂停按钮文本
-            PauseButton.Content = _timerManager.IsRunning ? "暂停" : "继续";
-            
-            // 更新托盘图标状态
-            string status = _timerManager.IsRunning ? "运行中" : "已暂停";
+            var totalSeconds = _timerManager.RemainingTotalSeconds;
+            TimeRemainingText.Text = $"{totalSeconds / 60:00}:{totalSeconds % 60:00}";
+
+            // 更新暂停按钮和托盘状态
+            string status;
+            if (_timerManager.IsRunning)
+            {
+                PauseButton.Content = "暂停";
+                status = "运行中";
+            }
+            else if (_timerManager.IsPausedByIdle && !_timerManager.IsPausedByUser)
+            {
+                PauseButton.Content = "离开中";
+                status = "离开中，已暂停";
+            }
+            else if (_timerManager.IsPausedByFullscreen && !_timerManager.IsPausedByUser)
+            {
+                PauseButton.Content = "全屏中";
+                status = "全屏中，已暂停";
+            }
+            else if (_timerManager.PausedUntil.HasValue)
+            {
+                PauseButton.Content = "恢复计时";
+                status = $"已暂停至 {_timerManager.PausedUntil.Value:HH:mm}";
+            }
+            else
+            {
+                PauseButton.Content = "继续";
+                status = "已暂停";
+            }
+
+            var pausedBySystem =
+                (_timerManager.IsPausedByFullscreen || _timerManager.IsPausedByIdle) &&
+                !_timerManager.IsPausedByUser;
+            PauseButton.IsEnabled = !pausedBySystem;
             _trayIcon.UpdateStatus(status);
         }
-        
+
         private void ShowMessage(string message)
         {
             System.Windows.MessageBox.Show(message, AppSettings.ProductName, MessageBoxButton.OK, MessageBoxImage.Information);
         }
-        
+
         private void HandleTimerElapsed()
         {
-            if (_fullscreenDetector.IsForegroundFullscreen())
+            if (_settings.PauseOnFullscreen && _fullscreenDetector.IsForegroundFullscreen())
             {
-                // 全屏程序期间只播放一次简短语音，不弹窗、不黑屏，然后开始下一轮计时。
-                _voiceReminderPlayer.PlayRestReminder();
+                // 兜底：刚好在进入全屏的同一个轮询间隙到点，不黑屏，保持全屏暂停状态。
+                _timerManager.SetFullscreenPaused(true);
                 _timerManager.Start();
                 return;
             }
 
-            _screenController.StartBlackout();
+            _warningWindow?.Close();
+            _screenController.StartBlackout(_settings.BlackoutDurationSeconds);
         }
 
         private void ShowWarningWindow()
         {
-            if (_fullscreenDetector.IsForegroundFullscreen())
+            if (_warningWindow != null)
+            {
+                return;
+            }
+
+            if (_settings.PauseOnFullscreen && _fullscreenDetector.IsForegroundFullscreen())
             {
                 return;
             }
 
             var warningWindow = new WarningWindow();
-            
+            _warningWindow = warningWindow;
+
             // 处理立即休息事件
             warningWindow.ImmediateRestRequested += (sender, e) =>
             {
-                _screenController.StartBlackout();
-                _timerManager.Reset();
+                StartImmediateRest();
             };
-            
-            // 处理推迟休息事件
+
+            // 处理推迟休息事件：从现在起重新计时
             warningWindow.DelayRestRequested += (sender, delayMinutes) =>
             {
-                _timerManager.AddTime(delayMinutes);
-                ShowMessage($"已经将休息时间推迟{delayMinutes}分钟");
+                _timerManager.Postpone(TimeSpan.FromMinutes(delayMinutes));
+                _trayIcon.ShowNotification($"已将下次休息推迟 {delayMinutes} 分钟");
             };
-            
-            // 开始倒计时
-            int remainingWarningSeconds = _timerManager.RemainingWarningSeconds;
-            warningWindow.StartCountdown(remainingWarningSeconds);
-            
-            // 提醒窗口显示期间用户可能进入全屏程序，此时及时关闭窗口，避免遮挡全屏内容。
-            var fullscreenWatchTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
-            fullscreenWatchTimer.Tick += (sender, e) =>
+
+            warningWindow.Closed += (sender, e) =>
             {
-                if (_fullscreenDetector.IsForegroundFullscreen())
+                if (ReferenceEquals(_warningWindow, warningWindow))
                 {
-                    fullscreenWatchTimer.Stop();
-                    warningWindow.Close();
+                    _warningWindow = null;
                 }
             };
-            warningWindow.Closed += (sender, e) => fullscreenWatchTimer.Stop();
-            fullscreenWatchTimer.Start();
+
+            // 开始倒计时
+            warningWindow.StartCountdown(_timerManager.RemainingTotalSeconds);
 
             // 显示窗口
             warningWindow.Show();
         }
-        
+
+        private void PostponeRest(int minutes)
+        {
+            _warningWindow?.Close();
+            _timerManager.Postpone(TimeSpan.FromMinutes(minutes));
+            _trayIcon.ShowNotification($"已将下次休息推迟 {minutes} 分钟");
+        }
+
+        private void PauseReminders(int minutes)
+        {
+            _warningWindow?.Close();
+            if (minutes <= 0)
+            {
+                _timerManager.Pause();
+                _trayIcon.ShowNotification("已暂停提醒，可从托盘菜单或主窗口恢复");
+                return;
+            }
+
+            PauseTemporarily($"{minutes} 分钟", TimeSpan.FromMinutes(minutes));
+        }
+
+        private void ResumeReminders()
+        {
+            _warningWindow?.Close();
+            _timerManager.Start();
+            if (_timerManager.IsRunning)
+            {
+                _trayIcon.ShowNotification("已恢复提醒");
+            }
+            else
+            {
+                _trayIcon.ShowNotification("已恢复提醒，但当前处于全屏或离开状态，将在恢复后继续计时");
+            }
+        }
+
+        private void StartImmediateRest()
+        {
+            _warningWindow?.Close();
+            _timerManager.Reset();
+            _screenController.StartBlackout(_settings.BlackoutDurationSeconds);
+        }
+
         private void ShowWindow()
         {
             this.Show();
             this.WindowState = WindowState.Normal;
             this.Activate();
         }
-        
+
         private void ShowExitConfirmationWindow()
         {
             var exitWindow = new ExitConfirmationWindow();
             exitWindow.ExitConfirmed += (sender, option) => HandleExitOption(option);
             exitWindow.ShowDialog();
         }
-        
+
         private void HandleExitOption(ExitConfirmationWindow.ExitOption option)
         {
             switch (option)
@@ -253,79 +547,47 @@ namespace EyeGuard
                     System.Windows.Application.Current.Shutdown();
                     break;
                 case ExitConfirmationWindow.ExitOption.TemporaryExit10Minutes:
-                    // 暂时关闭10分钟
-                    _timerManager.Pause();
-                    ShowMessage($"{AppSettings.ProductName}已暂时关闭，10分钟后将自动恢复");
-                    // 10分钟后自动恢复
-                    System.Threading.Tasks.Task.Delay(TimeSpan.FromMinutes(10)).ContinueWith(t =>
-                    {
-                        Dispatcher.Invoke(() =>
-                        {
-                            _timerManager.Start();
-                            ShowMessage($"{AppSettings.ProductName}已自动恢复运行");
-                        });
-                    });
+                    PauseTemporarily("10 分钟", TimeSpan.FromMinutes(10));
                     break;
                 case ExitConfirmationWindow.ExitOption.TemporaryExit15Minutes:
-                    // 暂时关闭15分钟
-                    _timerManager.Pause();
-                    ShowMessage($"{AppSettings.ProductName}已暂时关闭，15分钟后将自动恢复");
-                    // 15分钟后自动恢复
-                    System.Threading.Tasks.Task.Delay(TimeSpan.FromMinutes(15)).ContinueWith(t =>
-                    {
-                        Dispatcher.Invoke(() =>
-                        {
-                            _timerManager.Start();
-                            ShowMessage($"{AppSettings.ProductName}已自动恢复运行");
-                        });
-                    });
+                    PauseTemporarily("15 分钟", TimeSpan.FromMinutes(15));
                     break;
                 case ExitConfirmationWindow.ExitOption.TemporaryExit20Minutes:
-                    // 暂时关闭20分钟
-                    _timerManager.Pause();
-                    ShowMessage($"{AppSettings.ProductName}已暂时关闭，20分钟后将自动恢复");
-                    // 20分钟后自动恢复
-                    System.Threading.Tasks.Task.Delay(TimeSpan.FromMinutes(20)).ContinueWith(t =>
-                    {
-                        Dispatcher.Invoke(() =>
-                        {
-                            _timerManager.Start();
-                            ShowMessage($"{AppSettings.ProductName}已自动恢复运行");
-                        });
-                    });
+                    PauseTemporarily("20 分钟", TimeSpan.FromMinutes(20));
                     break;
                 case ExitConfirmationWindow.ExitOption.TemporaryExit1Hour:
-                    // 暂时关闭1小时
-                    _timerManager.Pause();
-                    ShowMessage($"{AppSettings.ProductName}已暂时关闭，1小时后将自动恢复");
-                    // 1小时后自动恢复
-                    System.Threading.Tasks.Task.Delay(TimeSpan.FromHours(1)).ContinueWith(t =>
-                    {
-                        Dispatcher.Invoke(() =>
-                        {
-                            _timerManager.Start();
-                            ShowMessage($"{AppSettings.ProductName}已自动恢复运行");
-                        });
-                    });
+                    PauseTemporarily("1 小时", TimeSpan.FromHours(1));
                     break;
             }
         }
-        
+
+        private void PauseTemporarily(string durationLabel, TimeSpan duration)
+        {
+            _warningWindow?.Close();
+            _timerManager.PauseFor(duration);
+            var resumeAt = _timerManager.PausedUntil?.ToString("HH:mm") ?? string.Empty;
+            _trayIcon.ShowNotification($"{AppSettings.ProductName}已暂停提醒 {durationLabel}，将于 {resumeAt} 自动恢复");
+        }
+
         protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
         {
             // 最小化到托盘，不真正关闭
             e.Cancel = true;
             this.Hide();
         }
-        
+
         protected override void OnClosed(EventArgs e)
         {
             // 清理资源
-            _timerManager.Dispose();
-            _screenController.Dispose();
-            _voiceReminderPlayer.Dispose();
+            SystemEvents.SessionSwitch -= OnSessionSwitch;
+            SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+            _fullscreenMonitor.Stop();
+            _idleMonitor.Stop();
+            _warningWindow?.Close();
             _trayIcon.Dispose();
-            
+            _screenController.Dispose();
+            _timerManager.Dispose();
+
             base.OnClosed(e);
         }
     }

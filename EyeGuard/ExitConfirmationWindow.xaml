@@ -50,7 +50,7 @@
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
-            <ComboBox x:Name="ExitOptionComboBox" SelectedIndex="0" Grid.Column="0" VerticalAlignment="Center" HorizontalAlignment="Left" Margin="5,0,0,0">
+            <ComboBox x:Name="ExitOptionComboBox" SelectedIndex="4" Grid.Column="0" VerticalAlignment="Center" HorizontalAlignment="Left" Margin="5,0,0,0">
                         <ComboBoxItem Content="完全关闭退出"/>
                         <ComboBoxItem Content="暂时关闭10分钟"/>
                         <ComboBoxItem Content="暂时关闭15分钟"/>

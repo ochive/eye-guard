@@ -42,7 +42,7 @@ namespace EyeGuard
             else
             {
                 _countdownTimer.Stop();
-                // 到点后的黑屏或语音提醒统一由 TimerManager 的到点事件决定，这里只关闭提醒窗口。
+                // 到点后的黑屏或全屏暂停统一由 TimerManager 的到点事件决定，这里只关闭提醒窗口。
                 Close();
             }
         }

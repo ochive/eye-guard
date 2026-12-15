@@ -13,12 +13,14 @@
     <UseWindowsForms>true</UseWindowsForms>
     <AssemblyName>EyeGuard</AssemblyName>
     <ApplicationIcon>assets\favicon.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- WPF 与 WinForms 共用清单，PerMonitorV2 必须在 app.manifest 中声明，屏蔽 WinForms 分析器重复提示 -->
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
     <PublishTrimmed>false</PublishTrimmed>
   </PropertyGroup>
 
   <ItemGroup>
     <Content Include="assets\favicon.ico" />
-    <EmbeddedResource Include="assets\audio\rest-reminder.wav" LogicalName="EyeGuard.rest-reminder.wav" />
   </ItemGroup>
 
   <ItemGroup>
