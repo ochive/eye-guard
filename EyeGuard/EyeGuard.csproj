@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <Content Include="assets\favicon.ico" />
+    <EmbeddedResource Include="assets\audio\rest-reminder.wav" LogicalName="EyeGuard.rest-reminder.wav" />
   </ItemGroup>
 
   <ItemGroup>

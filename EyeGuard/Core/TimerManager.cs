@@ -14,6 +14,7 @@ namespace EyeGuard.Core
         public event EventHandler? TimerElapsed;
         public event EventHandler? TimeUpdated;
         public event EventHandler? TimeWarning;
+        public event EventHandler? StateChanged;
         
         public bool IsRunning { get; private set; }
         public bool IsInWarningPeriod { get; private set; }
@@ -34,6 +35,7 @@ namespace EyeGuard.Core
             {
                 _timer.Start();
                 IsRunning = true;
+                StateChanged?.Invoke(this, EventArgs.Empty);
             }
         }
         
@@ -43,6 +45,7 @@ namespace EyeGuard.Core
             {
                 _timer.Stop();
                 IsRunning = false;
+                StateChanged?.Invoke(this, EventArgs.Empty);
             }
         }
         
@@ -52,6 +55,7 @@ namespace EyeGuard.Core
             _remainingMinutes = AppSettings.IntervalMinutes;
             _remainingSeconds = 0;
             IsInWarningPeriod = false;
+            TimeUpdated?.Invoke(this, EventArgs.Empty);
         }
         
         public void AddTime(int minutes)
@@ -86,12 +90,17 @@ namespace EyeGuard.Core
             // 触发时间更新事件
             TimeUpdated?.Invoke(this, EventArgs.Empty);
             
-            // 当时间结束时触发计时结束事件
+            // 当时间结束时先停止并重置，再通知外部决定黑屏还是语音提醒，
+            // 这样外部可以在事件处理中直接开始下一轮计时。
             if (_remainingMinutes <= 0 && _remainingSeconds <= 0)
             {
-                Pause();
+                _timer.Stop();
+                IsRunning = false;
+                _remainingMinutes = AppSettings.IntervalMinutes;
+                _remainingSeconds = 0;
+                IsInWarningPeriod = false;
+                StateChanged?.Invoke(this, EventArgs.Empty);
                 TimerElapsed?.Invoke(this, EventArgs.Empty);
-                Reset();
             }
         }
         

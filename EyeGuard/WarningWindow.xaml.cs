@@ -42,8 +42,7 @@ namespace EyeGuard
             else
             {
                 _countdownTimer.Stop();
-                // Time's up, trigger immediate rest
-                ImmediateRestRequested?.Invoke(this, EventArgs.Empty);
+                // 到点后的黑屏或语音提醒统一由 TimerManager 的到点事件决定，这里只关闭提醒窗口。
                 Close();
             }
         }

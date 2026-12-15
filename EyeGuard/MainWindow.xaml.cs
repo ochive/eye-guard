@@ -23,6 +23,8 @@ namespace EyeGuard
     {
         private TimerManager _timerManager = null!;
         private ScreenController _screenController = null!;
+        private FullscreenDetector _fullscreenDetector = null!;
+        private VoiceReminderPlayer _voiceReminderPlayer = null!;
         private TrayIcon _trayIcon = null!;
         private IAutoStartProvider _autoStartProvider = null!;
         
@@ -43,6 +45,8 @@ namespace EyeGuard
         {
             _timerManager = new TimerManager();
             _screenController = new ScreenController();
+            _fullscreenDetector = new FullscreenDetector();
+            _voiceReminderPlayer = new VoiceReminderPlayer();
             _trayIcon = new TrayIcon();
             _autoStartProvider = AutoStartProviderFactory.Create();
         }
@@ -67,12 +71,17 @@ namespace EyeGuard
             // 定时器事件
             _timerManager.TimerElapsed += (sender, e) =>
             {
-                // 在UI线程中执行黑屏操作
-                Dispatcher.Invoke(() => _screenController.StartBlackout());
+                // 在UI线程中决定黑屏还是全屏语音提醒
+                Dispatcher.Invoke(HandleTimerElapsed);
             };
             _timerManager.TimeUpdated += (sender, e) =>
             {
                 // 在UI线程中更新UI
+                Dispatcher.Invoke(() => UpdateUI());
+            };
+            _timerManager.StateChanged += (sender, e) =>
+            {
+                // 暂停/继续后立即刷新按钮和托盘状态，不等下一次计时更新
                 Dispatcher.Invoke(() => UpdateUI());
             };
             _timerManager.TimeWarning += (sender, e) =>
@@ -163,8 +172,26 @@ namespace EyeGuard
             System.Windows.MessageBox.Show(message, AppSettings.ProductName, MessageBoxButton.OK, MessageBoxImage.Information);
         }
         
+        private void HandleTimerElapsed()
+        {
+            if (_fullscreenDetector.IsForegroundFullscreen())
+            {
+                // 全屏程序期间只播放一次简短语音，不弹窗、不黑屏，然后开始下一轮计时。
+                _voiceReminderPlayer.PlayRestReminder();
+                _timerManager.Start();
+                return;
+            }
+
+            _screenController.StartBlackout();
+        }
+
         private void ShowWarningWindow()
         {
+            if (_fullscreenDetector.IsForegroundFullscreen())
+            {
+                return;
+            }
+
             var warningWindow = new WarningWindow();
             
             // 处理立即休息事件
@@ -185,6 +212,19 @@ namespace EyeGuard
             int remainingWarningSeconds = _timerManager.RemainingWarningSeconds;
             warningWindow.StartCountdown(remainingWarningSeconds);
             
+            // 提醒窗口显示期间用户可能进入全屏程序，此时及时关闭窗口，避免遮挡全屏内容。
+            var fullscreenWatchTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+            fullscreenWatchTimer.Tick += (sender, e) =>
+            {
+                if (_fullscreenDetector.IsForegroundFullscreen())
+                {
+                    fullscreenWatchTimer.Stop();
+                    warningWindow.Close();
+                }
+            };
+            warningWindow.Closed += (sender, e) => fullscreenWatchTimer.Stop();
+            fullscreenWatchTimer.Start();
+
             // 显示窗口
             warningWindow.Show();
         }
@@ -283,6 +323,7 @@ namespace EyeGuard
             // 清理资源
             _timerManager.Dispose();
             _screenController.Dispose();
+            _voiceReminderPlayer.Dispose();
             _trayIcon.Dispose();
             
             base.OnClosed(e);
