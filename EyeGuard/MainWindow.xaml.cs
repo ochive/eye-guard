@@ -81,7 +81,11 @@ namespace EyeGuard
 
             // 定时器事件（TimerManager 在 UI 线程触发事件）
             _timerManager.TimerElapsed += (sender, e) => HandleTimerElapsed();
-            _timerManager.TimeUpdated += (sender, e) => UpdateUI();
+            _timerManager.TimeUpdated += (sender, e) =>
+            {
+                UpdateUI();
+                _warningWindow?.UpdateCountdown(_timerManager.RemainingTotalSeconds);
+            };
             _timerManager.StateChanged += (sender, e) => UpdateUI();
             _timerManager.TimeWarning += (sender, e) => ShowWarningWindow();
 
@@ -475,8 +479,8 @@ namespace EyeGuard
                 }
             };
 
-            // 开始倒计时
-            warningWindow.StartCountdown(_timerManager.RemainingTotalSeconds);
+            // 初始化倒计时显示，后续由 TimerManager 的 TimeUpdated 驱动刷新
+            warningWindow.UpdateCountdown(_timerManager.RemainingTotalSeconds);
 
             // 显示窗口
             warningWindow.Show();

@@ -4,12 +4,21 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
-        Title="护眼护土休息提示"
-        Width="400"
-        Height="200"
-        WindowStartupLocation="CenterScreen"
+        Title="眼睛小护士休息提示"
+        Width="420"
+        Height="230"
+        WindowStyle="None"
         ResizeMode="NoResize"
-        Topmost="True">
+        AllowsTransparency="False"
+        ShowInTaskbar="False"
+        Topmost="True"
+        WindowStartupLocation="Manual"
+        Background="White"
+        BorderBrush="#0066CC"
+        BorderThickness="1"
+        Loaded="Window_Loaded"
+        DpiChanged="Window_DpiChanged"
+        PreviewKeyDown="Window_PreviewKeyDown">
     <Window.Resources>
         <Style TargetType="Button">
             <Setter Property="Margin" Value="5"/>
@@ -25,35 +34,38 @@
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
-        
-        <!-- Title Bar -->
-        <Grid Grid.Row="0" Background="#0066CC" Height="30">
-            <TextBlock Text="护眼护土休息提示" Foreground="White" VerticalAlignment="Center" HorizontalAlignment="Left" Margin="10,0,0,0" FontWeight="Bold"/>
-            <Button x:Name="CloseButton" Content="X" Width="30" Height="30" HorizontalAlignment="Right" VerticalAlignment="Top" Background="Transparent" Foreground="White" BorderThickness="0" Click="CloseButton_Click"/>
+
+        <!-- 自绘标题栏，避免系统标题栏造成双标题栏 -->
+        <Grid Grid.Row="0" Background="#0066CC" Height="32" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+            <TextBlock Text="眼睛小护士休息提示" Foreground="White" VerticalAlignment="Center" HorizontalAlignment="Left" Margin="10,0,0,0" FontWeight="Bold"/>
+            <Button x:Name="CloseButton" Content="✕" Width="32" Height="32" HorizontalAlignment="Right" VerticalAlignment="Top"
+                    Background="Transparent" Foreground="White" BorderThickness="0" Click="CloseButton_Click"
+                    ToolTip="关闭提醒（到点仍会休息）" Focusable="False"/>
         </Grid>
-        
-        <!-- Countdown Display with Action Button -->
-        <Grid Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center">
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
-                <TextBlock x:Name="CountdownText" FontSize="16" Text="离休息还剩余时间: 60秒" VerticalAlignment="Center"/>
-                <Button x:Name="ActionButton" Content="操作" Margin="20,0,0,0" Click="ActionButton_Click" VerticalAlignment="Center">
+
+        <!-- 倒计时与操作按钮 -->
+        <StackPanel Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <TextBlock x:Name="CountdownText" FontSize="18" Text="离休息还剩余时间: 60 秒" HorizontalAlignment="Center"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,6,0,0">
+                <Button x:Name="ImmediateRestButton" Click="ImmediateRestButton_Click" ToolTip="立即开始休息">
+                    <AccessText>立即休息(_T)</AccessText>
+                </Button>
+                <Button x:Name="DelayButton" Click="DelayButton_Click" ToolTip="推迟本次休息（快捷键 D）">
                     <Button.ContextMenu>
                         <ContextMenu>
-                            <MenuItem Header="立即休息(T)" Click="ImmediateRestMenuItem_Click"/>
-                            <MenuItem Header="推迟休息(D)">
-                                <MenuItem Header="3分钟" Click="Delay3MinutesMenuItem_Click"/>
-                                <MenuItem Header="5分钟" Click="Delay5MinutesMenuItem_Click"/>
-                                <MenuItem Header="8分钟" Click="Delay8MinutesMenuItem_Click"/>
-                            </MenuItem>
+                            <MenuItem Header="3 分钟" Click="Delay3MinutesMenuItem_Click"/>
+                            <MenuItem Header="5 分钟" Click="Delay5MinutesMenuItem_Click"/>
+                            <MenuItem Header="8 分钟" Click="Delay8MinutesMenuItem_Click"/>
                         </ContextMenu>
                     </Button.ContextMenu>
+                    <AccessText>推迟休息(_D)</AccessText>
                 </Button>
             </StackPanel>
-        </Grid>
-        
-        <!-- Footer -->
+        </StackPanel>
+
+        <!-- 底部文案 -->
         <Grid Grid.Row="2" Background="#F0F0F0" Height="30">
-            <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="12" Foreground="#666666"><Run Language="zh-cn" Text="955"/><Run Text="健康"/><Run Language="zh-cn" Text="生活"/><Run Text="，"/><Run Language="zh-cn" Text="幸福快乐每一天"/></TextBlock>
+            <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="12" Foreground="#666666" Margin="5"><Run Language="zh-cn" Text="955"/><Run Text="健康"/><Run Language="zh-cn" Text="生活"/><Run Text="，"/><Run Language="zh-cn" Text="幸福快乐每一天"/></TextBlock>
         </Grid>
     </Grid>
 </Window>
