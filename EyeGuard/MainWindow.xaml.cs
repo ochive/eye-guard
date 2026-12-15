@@ -411,32 +411,33 @@ namespace EyeGuard
             var totalSeconds = _timerManager.RemainingTotalSeconds;
             TimeRemainingText.Text = $"{totalSeconds / 60:00}:{totalSeconds % 60:00}";
 
-            // 更新暂停按钮和托盘状态
+            // 更新暂停按钮和托盘状态（托盘提示附带剩余休息时间）
+            var remainingText = $"{totalSeconds / 60:00}:{totalSeconds % 60:00}";
             string status;
             if (_timerManager.IsRunning)
             {
                 PauseButton.Content = "暂停";
-                status = "运行中";
+                status = $"运行中（剩余 {remainingText}）";
             }
             else if (_timerManager.IsPausedByIdle && !_timerManager.IsPausedByUser)
             {
                 PauseButton.Content = "离开中";
-                status = "离开中，已暂停";
+                status = $"离开中，已暂停（剩余 {remainingText}）";
             }
             else if (_timerManager.IsPausedByFullscreen && !_timerManager.IsPausedByUser)
             {
                 PauseButton.Content = "全屏中";
-                status = "全屏中，已暂停";
+                status = $"全屏中，已暂停（剩余 {remainingText}）";
             }
             else if (_timerManager.PausedUntil.HasValue)
             {
                 PauseButton.Content = "恢复计时";
-                status = $"已暂停至 {_timerManager.PausedUntil.Value:HH:mm}";
+                status = $"已暂停至 {_timerManager.PausedUntil.Value:HH:mm}（剩余 {remainingText}）";
             }
             else
             {
                 PauseButton.Content = "继续";
-                status = "已暂停";
+                status = $"已暂停（剩余 {remainingText}）";
             }
 
             var pausedBySystem =
