@@ -12,8 +12,12 @@ namespace EyeGuard
     public partial class App : System.Windows.Application
     {
         private const string SingleInstanceMutexName = @"Local\EyeGuard.SingleInstance";
+        private const string ShowWindowEventName = @"Local\EyeGuard.ShowMainWindow";
 
         private Mutex? _mutex;
+        private EventWaitHandle? _showWindowEvent;
+        private Thread? _showWindowThread;
+        private volatile bool _isExiting;
 
         protected override void OnStartup(StartupEventArgs e)
         {
@@ -35,7 +39,7 @@ namespace EyeGuard
             if (!createdNew)
             {
                 // 开机自启触发的第二个实例静默退出，避免每次登录都弹窗。
-                if (!isStartupLaunch)
+                if (!isStartupLaunch && !SignalExistingInstance())
                 {
                     MessageBox.Show(
                         $"{AppSettings.ProductName}已在运行，请查看系统托盘。",
@@ -50,12 +54,76 @@ namespace EyeGuard
 
             // 主窗口默认隐藏、只驻留托盘，所以这里不调用 Show()。
             MainWindow = new MainWindow();
+
+            _showWindowEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowWindowEventName);
+            _showWindowThread = new Thread(ListenForShowWindowRequests)
+            {
+                IsBackground = true,
+                Name = "EyeGuard.ShowWindowListener"
+            };
+            _showWindowThread.Start();
         }
 
         protected override void OnExit(ExitEventArgs e)
         {
+            _isExiting = true;
+            try
+            {
+                _showWindowEvent?.Set();
+            }
+            catch
+            {
+                // 退出阶段忽略事件释放异常。
+            }
+
+            _showWindowThread?.Join(500);
+            _showWindowEvent?.Dispose();
             _mutex?.Dispose();
             base.OnExit(e);
+        }
+
+        private static bool SignalExistingInstance()
+        {
+            try
+            {
+                using var showWindowEvent = EventWaitHandle.OpenExisting(ShowWindowEventName);
+                return showWindowEvent.Set();
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private void ListenForShowWindowRequests()
+        {
+            while (!_isExiting && _showWindowEvent != null)
+            {
+                try
+                {
+                    if (!_showWindowEvent.WaitOne(100))
+                    {
+                        continue;
+                    }
+
+                    if (_isExiting)
+                    {
+                        break;
+                    }
+
+                    Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        if (MainWindow is MainWindow mainWindow)
+                        {
+                            mainWindow.ShowMainWindow();
+                        }
+                    }));
+                }
+                catch (ObjectDisposedException)
+                {
+                    break;
+                }
+            }
         }
 
         private void RunAutoStartCommand(string command)

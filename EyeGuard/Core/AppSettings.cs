@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace EyeGuard.Core
 {
@@ -35,7 +36,9 @@ namespace EyeGuard.Core
         public int WarningSeconds { get; set; } = DefaultWarningSeconds;
         public bool PauseOnFullscreen { get; set; } = DefaultPauseOnFullscreen;
         public bool PauseOnIdle { get; set; } = DefaultPauseOnIdle;
+        public bool HasShownFirstRunHint { get; set; }
 
+        [JsonIgnore]
         public int IntervalTotalSeconds => IntervalMinutes * 60;
 
         public static string SettingsFilePath

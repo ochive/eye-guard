@@ -40,6 +40,15 @@ namespace EyeGuard
             // 默认隐藏主窗口，仅在托盘运行
             this.Visibility = Visibility.Hidden;
             this.ShowInTaskbar = false;
+
+            if (!_settings.HasShownFirstRunHint)
+            {
+                _settings.HasShownFirstRunHint = true;
+                _settings.Save();
+                Dispatcher.BeginInvoke(
+                    new Action(() => _trayIcon.ShowNotification("已启动并驻留系统托盘，双击托盘图标可打开主窗口")),
+                    DispatcherPriority.ApplicationIdle);
+            }
         }
 
         private void InitializeComponents()
@@ -98,7 +107,7 @@ namespace EyeGuard
             };
 
             // 托盘图标事件
-            _trayIcon.ShowMainWindow += (sender, e) => ShowWindow();
+            _trayIcon.ShowMainWindow += (sender, e) => ShowMainWindow();
             _trayIcon.ExitApplication += (sender, e) => ShowExitConfirmationWindow();
             _trayIcon.AutoStartToggleRequested += async (sender, enabled) => await ToggleAutoStartAsync(enabled);
             _trayIcon.PauseRequested += (sender, minutes) => PauseReminders(minutes);
@@ -550,7 +559,7 @@ namespace EyeGuard
             _screenController.StartBlackout(_settings.BlackoutDurationSeconds);
         }
 
-        private void ShowWindow()
+        public void ShowMainWindow()
         {
             this.Show();
             this.WindowState = WindowState.Normal;
