@@ -1,39 +1,46 @@
 # AGENTS.md
 
-.NET 10 WPF 桌面护眼软件（仿 EyeFoo / 眼睛护士）：定时提醒 + 多显示器全屏黑屏强制休息，常驻系统托盘。单应用工程 + MSIX 打包工程、无测试、无第三方依赖。
+## 项目目标
 
-## 结构
+.NET 10 WPF 桌面护眼软件（“眼睛小护士”）：定时提醒 + 多显示器全屏黑屏强制休息，常驻系统托盘。单应用工程 + MSIX 打包工程，无测试、无第三方依赖。分发渠道为绿色便携版与 MSIX（微软商店）。
 
-- `EyeGuard/EyeGuard.csproj` 是应用工程，`EyeGuard.sln` 只包含它。`EyeGuard.Package/` 只放 MSIX 清单与图标，用 `tools/Pack-Msix.ps1`（dotnet publish + MakeAppx）打包，没有 wapproj。入口为 `App.xaml.cs` 的 `OnStartup`（处理命令行参数、单实例后手动创建 `MainWindow`，没有 `StartupUri`）。
-- `MainWindow.xaml.cs` 是唯一的编排层（无 DI、无 MVVM 框架）：手动 `new TimerManager / ScreenController / FullscreenDetector / IdleDetector / TrayIcon`，所有事件在 `InitializeEventHandlers()` 挂接。改行为通常从这里入手。
-- `Core/AutoStart/`：开机启动抽象。绿色版 `RegistryAutoStartProvider` 写 HKCU Run，MSIX 版 `PackagedStartupTaskProvider` 调 `StartupTask`，由 `AutoStartProviderFactory` 按是否运行在包内选择。
-- `Core/TimerManager.cs`：UI 线程 `DispatcherTimer` 倒计时与暂停状态机，按 `UtcNow` 截止时间计算剩余秒数；区分用户暂停、限时暂停（`PauseFor`）、全屏暂停和离开暂停。事件：`TimeUpdated` / `TimeWarning` / `TimerElapsed` / `StateChanged`。
-- `Core/ScreenController.cs` 全屏黑屏，`Core/FullscreenDetector.cs` 判断前台全屏程序（窗口几何 + `SHQueryUserNotificationState`），`Core/IdleDetector.cs` 通过 `GetLastInputInfo` 检测空闲。
-- `Core/AppSettings.cs`：用户设置持久化到 `%APPDATA%\EyeGuard\settings.json`，字段包括提醒间隔、休息时长、提前提醒、`PauseOnFullscreen`（全屏期间不打扰）、`PauseOnIdle`（离开/锁屏/休眠自动暂停）、`IdleThresholdMinutes`（空闲判定分钟数）。主窗口内有设置面板与 20-20-20 预设。
-- `WarningWindow`：提前提醒，带倒计时与“立即休息 / 推迟 3、5、8 分钟”。`ExitConfirmationWindow`：退出选项（立即退出 / 临时退出 10、15、20 分钟或 1 小时，默认选中 1 小时）。
-- `EyeGuard/docs/总体设计.md` 是最初方案（写的是 WinUI3 与设置界面），与实际 WPF 代码不一致，以代码为准。
+## 长期规则
 
-## 命令（在仓库根执行）
+- 构建/验证：`dotnet build EyeGuard/EyeGuard.csproj`（需要 .NET 10 SDK，`global.json` 会阻止旧 SDK）。运行：`dotnet run --project EyeGuard/EyeGuard.csproj`；启动后只驻留托盘、看不到窗口是正常现象。无测试 / lint / 格式化脚本，`dotnet test` 无事可做。
+- 改行为前先读 [ARCHITECTURE.md](ARCHITECTURE.md)。多显示器黑屏实现、`TimerManager` 与 `ScreenController` 的协作契约不可破坏；不要恢复已移除的全屏语音提醒。
+- 代码注释与 UI 文案用中文，标识符保持英文。遵循 `.editorconfig`：CRLF、4 空格、私有字段 `_camelCase`、常量 PascalCase、仅在类型明显时用 `var`。
+- 文件编码一律 **UTF-8 无 BOM**（`charset = utf-8`），不要 UTF-8 with BOM 或 GBK/ANSI；发现模板或 MSBuild 生成的 `*.csproj` / `*.sln` 带 BOM 时只删除文件头 `EF BB BF` 三字节。
+- 依赖走 NuGet；Win32 调用优先 `Vanara.PInvoke`（目前项目无任何第三方包）。无 MVVM 框架，ViewModel 即 code-behind，优先使用双向数据绑定。
+- 发布：绿色版 `dotnet publish EyeGuard/EyeGuard.csproj -c Release -p:PublishProfile=PortableSelfContained`；MSIX 用 `powershell -NoProfile -ExecutionPolicy Bypass -File tools\Pack-Msix.ps1`。
 
-- 构建/验证：`dotnet build EyeGuard/EyeGuard.csproj`（需要 .NET 10 SDK；`global.json` 会阻止旧 SDK）
-- 运行：`dotnet run --project EyeGuard/EyeGuard.csproj`。程序启动后立即隐藏、只驻留托盘，看不到窗口是正常现象，从托盘图标打开。
-- 无测试 / lint / 格式化脚本，`dotnet test` 无事可做。
-- 发布：绿色版 `dotnet publish EyeGuard/EyeGuard.csproj -c Release -p:PublishProfile=PortableSelfContained`（自包含、文件夹发布）；MSIX 用 `powershell -NoProfile -ExecutionPolicy Bypass -File tools\Pack-Msix.ps1`。详见 `打包.md` 与 `EyeGuard/docs/打包分发方案.md`。
+## 已有资料位置
 
-## 易踩的坑
+- 系统架构、模块职责、线程模型与易踩的坑：[ARCHITECTURE.md](ARCHITECTURE.md)
+- 项目简介与下载说明：[README.md](README.md)
+- 打包、发布、MSIX 侧载与商店上架：[docs/design-docs/打包.md](docs/design-docs/打包.md)
+- 历史设计文档（原文保留，仅供追溯）：
+  - [docs/design-docs/archive/打包分发方案.md](docs/design-docs/archive/打包分发方案.md)
+  - [docs/design-docs/archive/总体设计.md](docs/design-docs/archive/总体设计.md)
+- 待办事项：[docs/exec-plans/待办事项.md](docs/exec-plans/待办事项.md)
+- 已完成的代码审查计划：[docs/exec-plans/completed/2026-12-15-代码审查执行计划.md](docs/exec-plans/completed/2026-12-15-代码审查执行计划.md)
+- 商店文案与素材：[docs/store/商店信息.md](docs/store/商店信息.md)
+- 通用参考资料（图像、语音服务，原文保留）：`docs/references/AIGC/`
 
-- `AssemblyName` 是 `EyeGuard`，产物为 `bin/Debug/net10.0-windows10.0.19041.0/EyeGuard.exe` / `.dll`，与 `EyeGuard/.vscode/launch.json` 一致。
-- WPF 与 WinForms 同时启用：窗口、`MessageBox` 用 `System.Windows.*`；托盘 `NotifyIcon`、`Screen.AllScreens`、`SystemEvents` 用 `System.Windows.Forms.*` / `Microsoft.Win32.*`。同一文件混用时必须写全名（如 `ScreenController.cs` 中的 `System.Windows.Application`、`System.Windows.Media.Brushes`）。
-- 线程模型：`TimerManager`、`ScreenController`、倒计时窗口、全屏/空闲监控都用 `DispatcherTimer`（UI 线程）；`SystemEvents` 回调通过 `Dispatcher.BeginInvoke` 切回 UI 线程。
-- 隐含契约：倒计时到点后 `TimerManager` 把剩余时间重置为间隔并置为用户暂停，`ScreenController.StartBlackout` 开始黑屏，重新计时依赖 `ScreenController.BlackoutEnded → _timerManager.Start()`。全屏/空闲/锁屏暂停只记录独立状态位，不覆盖用户暂停；恢复时需所有暂停位都解除。改任一侧都要兼顾另一侧。
-- 黑屏按 `Screen.AllScreens` 为每个显示器手建无边框 `Topmost` `Window`，用 `SetWindowPos` 按 `screen.Bounds` 物理像素定位（`app.manifest` 声明 PerMonitorV2），不要改回直接赋 WPF `Left/Top/Width/Height`。多显示器是本项目存在的理由（EyeFoo 不支持），不要简化成单屏实现。
-- 主窗口 `OnClosing` 取消关闭并 `Hide()`；真正退出只有 `Application.Current.Shutdown()`（`ExitConfirmationWindow` 的“完全退出”）。`ScreenController.Dispose()` 不会触发 `BlackoutEnded`。
-- 全屏语音提醒功能已按负责人决策移除，不要再恢复 `VoiceReminderPlayer` / 内嵌 wav；全屏行为由 `AppSettings.PauseOnFullscreen` 控制。
-- `.github/workflows/` 下是 `build.yml` / `release.yml` / `store-msix.yml`，没有测试任务；发布验证以本地 `dotnet build` 为准。
+## 按任务先读
 
-## 约定
+- 修改核心行为（计时、黑屏、全屏/空闲检测、托盘交互）：先读 [ARCHITECTURE.md](ARCHITECTURE.md)，再看对应 `EyeGuard/Core/`、`EyeGuard/UI/` 与 `MainWindow.xaml.cs`。
+- 打包、发布、上架：读 [docs/design-docs/打包.md](docs/design-docs/打包.md) 与 [docs/store/商店信息.md](docs/store/商店信息.md)，待办进度看 [docs/exec-plans/待办事项.md](docs/exec-plans/待办事项.md)。
+- 继续历史审查事项：读 [docs/exec-plans/completed/2026-12-15-代码审查执行计划.md](docs/exec-plans/completed/2026-12-15-代码审查执行计划.md)。
+- 需要生成图标或语音相关参考：查 `docs/references/AIGC/`，仅作通用资料，不代表当前产品功能。
 
-- 代码注释与 UI 文案用中文，标识符保持英文。以 `.editorconfig` 为准：CRLF、4 空格、私有字段 `_camelCase`、常量 PascalCase、仅在类型明显时用 `var`。
-- 文件编码一律 **UTF-8 无 BOM**（`.editorconfig` 的 `charset = utf-8`），不要 Windows 默认的「UTF-8 with BOM」，也不要 GBK/ANSI：写 `.editorconfig` 禁用 `utf-8-bom`；VS 模板（`Add > New Item`）与 `dotnet new` / MSBuild 生成的 `*.csproj`、`*.sln` 常自带 BOM，发现即去掉（只删文件头 `EF BB BF` 三字节，其余字节不动），新增/改动文件提交前确认过。
-- 依赖走 NuGet；Win32 调用优先 `Vanara.PInvoke`（目前项目无任何第三方包）。
-- 无 MVVM 框架，ViewModel 即 code-behind，优先使用双向数据绑定。
+## 后续文档存放约定
+
+- `docs/product-specs/`：产品需求、用户流程、验收条件（计划位置，按需创建）。
+- `docs/design-docs/`：技术设计、方案取舍及其依据；历史或被取代的方案放 `docs/design-docs/archive/`，原文保持原样并注明来源。
+- `docs/exec-plans/`：任务清单与执行计划；进行中放 `docs/exec-plans/active/`（计划位置），已完成放 `docs/exec-plans/completed/`，统一待办放 `docs/exec-plans/待办事项.md`。
+- `docs/ui-demo/`：UI Demo、原型、界面设计稿（计划位置）；真实商店截图仍放 `docs/store/`，避免重复。
+- `docs/handoffs/`：会话交接记录，命名 `YYYY-MM-DD-主题.md`（计划位置），记录本次改动、未决问题与下一步；`.workbuddy/memory/` 保留为工具私有记忆，不作为正式交接位置。
+- `docs/references/`：原始参考资料，文件保持原样，整理结果注明来源。
+- `docs/generated/`：自动生成的文档或 schema（当前不适用，需要时再建）。
+- `docs/store/`：商店文案与素材，与 `tools/Generate-AppxAssets.ps1` 的输出路径保持一致。
+- 只链接真实存在的文件；未创建的位置只写代码路径，不写成 Markdown 链接，也不要提前创建大量空文件。

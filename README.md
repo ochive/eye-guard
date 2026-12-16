@@ -36,7 +36,7 @@ dotnet run --project EyeGuard/EyeGuard.csproj
 
 程序启动后不显示主窗口，只驻留托盘，这是正常现象。
 
-审查与执行计划见 [docs/exec-plan/2026-12-15-代码审查执行计划.md](docs/exec-plan/2026-12-15-代码审查执行计划.md)，打包与分发说明见 [打包.md](打包.md)，发布方案见 [EyeGuard/docs/打包分发方案.md](EyeGuard/docs/打包分发方案.md)。
+文档入口见 [AGENTS.md](AGENTS.md)，系统架构见 [ARCHITECTURE.md](ARCHITECTURE.md)。审查与执行计划见 [docs/exec-plans/completed/2026-12-15-代码审查执行计划.md](docs/exec-plans/completed/2026-12-15-代码审查执行计划.md)，打包与分发说明见 [docs/design-docs/打包.md](docs/design-docs/打包.md)。
 
 ## 系统要求
 
