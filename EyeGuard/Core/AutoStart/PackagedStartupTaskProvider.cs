@@ -7,7 +7,7 @@ namespace EyeGuard.Core.AutoStart
     /// </summary>
     public sealed class PackagedStartupTaskProvider : IAutoStartProvider
     {
-        private const string TaskId = "EyeGuardStartup";
+        private const string TaskId = "EyeNurseStartup";
 
         private StartupTask? _task;
 

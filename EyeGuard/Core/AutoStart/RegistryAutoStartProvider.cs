@@ -46,7 +46,7 @@ namespace EyeGuard.Core.AutoStart
         }
 
         private static string ExecutablePath =>
-            Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "EyeGuard.exe");
+            Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "EyeNurse.exe");
 
         private static string Command => $"\"{ExecutablePath}\" {StartupArgument}";
 

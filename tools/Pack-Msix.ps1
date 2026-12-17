@@ -10,7 +10,7 @@
     powershell -NoProfile -ExecutionPolicy Bypass -File tools\Pack-Msix.ps1
 
 .EXAMPLE
-    powershell -NoProfile -ExecutionPolicy Bypass -File tools\Pack-Msix.ps1 -IdentityName 12345Publisher.EyeGuard -Publisher "CN=1A2B..." -PublisherDisplayName ochive -Version 1.0.0
+    powershell -NoProfile -ExecutionPolicy Bypass -File tools\Pack-Msix.ps1 -IdentityName 12345Publisher.EyeNurse -Publisher "CN=1A2B..." -PublisherDisplayName ochive -Version 1.0.0
 #>
 [CmdletBinding()]
 param(
@@ -108,12 +108,22 @@ function Find-MakeAppx {
 }
 
 $makeAppx = Find-MakeAppx
-$msixPath = Join-Path $outputDir "EyeGuard_$Version`_x64.msix"
+$msixPath = Join-Path $outputDir "EyeNurse_$Version`_x64.msix"
 
 Write-Host "打包 MSIX..."
-& $makeAppx pack /d $layoutDir /p $msixPath /o
-if ($LASTEXITCODE -ne 0) {
-    throw "MakeAppx 打包失败。"
+# MakeAppx 会逐文件打印 Processing 提示，默认没有静音参数；成功时静默，失败时回显完整输出。
+$previousErrorActionPreference = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
+try {
+    $makeAppxOutput = & $makeAppx pack /d $layoutDir /p $msixPath /o 2>&1
+    $makeAppxExitCode = $LASTEXITCODE
+}
+finally {
+    $ErrorActionPreference = $previousErrorActionPreference
+}
+if ($makeAppxExitCode -ne 0) {
+    $makeAppxOutput | ForEach-Object { Write-Host $_ }
+    throw "MakeAppx 打包失败（退出码 $makeAppxExitCode）。"
 }
 
 if (-not [string]::IsNullOrWhiteSpace($CertificatePath)) {

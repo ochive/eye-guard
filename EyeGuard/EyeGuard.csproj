@@ -11,7 +11,7 @@
     <UseWPF>true</UseWPF>
     <!--这个项目同时支持WPF和Windows Forms.可能用于显示系统托盘图标（NotifyIcon）等WinForms特有功能-->
     <UseWindowsForms>true</UseWindowsForms>
-    <AssemblyName>EyeGuard</AssemblyName>
+    <AssemblyName>EyeNurse</AssemblyName>
     <ApplicationIcon>assets\favicon.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <!-- WPF 与 WinForms 共用清单，PerMonitorV2 必须在 app.manifest 中声明，屏蔽 WinForms 分析器重复提示 -->
@@ -29,7 +29,7 @@
 
   <Target Name="CopyDeployFilesToPublish" AfterTargets="Publish" Condition="'$(CopyDeployFilesToPublish)' != 'false'">
     <Copy SourceFiles="@(DeployFile)" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" />
-    <!-- createdump.exe 是运行时诊断工具，绿色版目录里只需保留 EyeGuard.exe 作为入口 -->
+    <!-- createdump.exe 是运行时诊断工具，绿色版目录里只需保留 EyeNurse.exe 作为入口 -->
     <Delete Files="$(PublishDir)createdump.exe" />
   </Target>
 

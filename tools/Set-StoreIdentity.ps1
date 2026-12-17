@@ -7,7 +7,7 @@
     因此本地/CI 在没有商店身份时仍能构建侧载测试包。
 
 .EXAMPLE
-    pwsh tools/Set-StoreIdentity.ps1 -Name 1234567Publisher.EyeGuard -Publisher "CN=1A2B3C4D-..." -PublisherDisplayName "ochive"
+    pwsh tools/Set-StoreIdentity.ps1 -Name 1234567Publisher.EyeNurse -Publisher "CN=1A2B3C4D-..." -PublisherDisplayName "ochive"
 #>
 [CmdletBinding()]
 param(

@@ -21,7 +21,7 @@
 param(
     [string]$Root = "",
     [string]$Subject = "",
-    [string]$Password = "EyeGuardDev!",
+    [string]$Password = "EyeNurseDev!",
     [string]$PfxPath = "dev.pfx",
     [string]$CerPath = "dev.cer",
     [switch]$Force,
@@ -68,7 +68,7 @@ if ($Force -or -not (Test-Path -LiteralPath $PfxPath) -or -not (Test-Path -Liter
     Write-Host "生成自签证书..."
     $cert = New-SelfSignedCertificate -Type Custom -Subject $Subject `
         -KeyUsage DigitalSignature -KeyExportPolicy Exportable `
-        -FriendlyName "EyeGuard Dev" `
+        -FriendlyName "EyeNurse Dev" `
         -CertStoreLocation "Cert:\CurrentUser\My" `
         -NotAfter (Get-Date).AddYears(3) `
         -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}")
@@ -127,7 +127,7 @@ Write-Host "打包并签名 MSIX..."
     -CertificatePassword $Password
 
 $msixDir = Join-Path $Root "artifacts\msix"
-$msix = Get-ChildItem -LiteralPath $msixDir -Filter "EyeGuard_*_x64.msix" -File |
+$msix = Get-ChildItem -LiteralPath $msixDir -Filter "EyeNurse_*_x64.msix" -File |
     Sort-Object LastWriteTime -Descending |
     Select-Object -First 1
 if (-not $msix) {
@@ -155,9 +155,9 @@ try {
     Add-AppxPackage -Path $msix.FullName -ForceUpdateFromAnyVersion
 }
 catch {
-    throw "安装失败：$($_.Exception.Message)`n可用 Get-AppxPackage | Where-Object Name -like '*EyeGuard*' | Remove-AppxPackage 卸载旧包后重试。"
+    throw "安装失败：$($_.Exception.Message)`n可用 Get-AppxPackage | Where-Object Name -like '*EyeNurse*' | Remove-AppxPackage 卸载旧包后重试。"
 }
 
 Write-Host "完成：已安装 $($msix.Name)"
-Write-Host "卸载：Get-AppxPackage | Where-Object Name -like '*EyeGuard*' | Remove-AppxPackage"
+Write-Host "卸载：Get-AppxPackage | Where-Object Name -like '*EyeNurse*' | Remove-AppxPackage"
 Write-Host "取消信任：Remove-Item Cert:\LocalMachine\TrustedPeople\$thumbprint"

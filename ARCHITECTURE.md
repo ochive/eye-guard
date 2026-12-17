@@ -35,7 +35,7 @@
 
 ## 易踩的坑
 
-- `AssemblyName` 是 `EyeGuard`，产物为 `bin/Debug/net10.0-windows10.0.19041.0/EyeGuard.exe` / `.dll`，与 `EyeGuard/.vscode/launch.json` 一致。
+- `AssemblyName` 是 `EyeNurse`，产物为 `bin/Debug/net10.0-windows10.0.19041.0/EyeNurse.exe` / `.dll`，与 `EyeGuard/.vscode/launch.json` 一致。
 - WPF 与 WinForms 同时启用：窗口、`MessageBox` 用 `System.Windows.*`；托盘 `NotifyIcon`、`Screen.AllScreens`、`SystemEvents` 用 `System.Windows.Forms.*` / `Microsoft.Win32.*`。同一文件混用时必须写全名（如 `ScreenController.cs` 中的 `System.Windows.Application`、`System.Windows.Media.Brushes`）。
 - `.github/workflows/` 下是 `build.yml` / `release.yml` / `store-msix.yml`，没有测试任务；发布验证以本地 `dotnet build` 为准。
 - 绿色版与 MSIX 版同机运行会各自计时，单实例 Mutex 无法跨打包隔离。
